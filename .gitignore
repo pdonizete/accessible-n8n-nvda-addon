@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.nvda-addon
+dist/
+build/
+.pytest_cache/
+*.log
+accessible_n8n_config.json
+accessible_n8n_custom_templates.json
+.vscode/
+.idea/
