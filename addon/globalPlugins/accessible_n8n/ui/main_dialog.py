@@ -64,7 +64,7 @@ class AccessibleN8nMainDialog:
             title="Accessible n8n Workflow Manager",
             style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER
         )
-        self.dialog.SetMinSize((800, 600))
+        self.dialog.SetMinSize((820, 600))
         self._init_ui()
 
     def _init_ui(self):
@@ -94,11 +94,17 @@ class AccessibleN8nMainDialog:
 
         main_sizer.Add(self.notebook, 1, wx.EXPAND | wx.ALL, 8)
 
-        # Bottom Close Button
+        # Bottom Quick Server & Close Buttons
         bottom_sizer = wx.BoxSizer(wx.HORIZONTAL)
+        
+        self.quick_start_btn = wx.Button(self.dialog, label="Start &Local n8n Server (Alt+G)")
+        self.quick_start_btn.Bind(wx.EVT_BUTTON, self._on_start_server)
+        bottom_sizer.Add(self.quick_start_btn, 0, wx.RIGHT, 10)
+
         close_btn = wx.Button(self.dialog, wx.ID_CLOSE, label="&Close")
         close_btn.Bind(wx.EVT_BUTTON, lambda evt: self.dialog.EndModal(wx.ID_OK))
         bottom_sizer.Add(close_btn, 0)
+
         main_sizer.Add(bottom_sizer, 0, wx.ALIGN_RIGHT | wx.RIGHT | wx.BOTTOM, 8)
 
         self.dialog.SetSizer(main_sizer)
@@ -184,11 +190,24 @@ class AccessibleN8nMainDialog:
             self._populate_workflows_list()
             speak(f"Loaded {len(self.workflows_data)} workflow(s) from n8n.")
         except N8nApiError as e:
-            speak(f"Failed to fetch workflows: {str(e)}")
             self.wf_list.Clear()
-            self.wf_list.Append(f"Error connecting to n8n: {str(e)}")
+            is_running = self.server_mgr.is_port_open()
+            if not is_running:
+                msg = "Local n8n server is not running. Press 'Start Local n8n Server' (Alt+G) or NVDA+Shift+Alt+S to start."
+                self.wf_list.Append(msg)
+                speak(msg)
+            else:
+                self.wf_list.Append(f"n8n API: {str(e)}")
+                speak(f"Failed to fetch workflows: {str(e)}")
         except Exception as e:
-            speak(f"Connection error: {str(e)}")
+            self.wf_list.Clear()
+            is_running = self.server_mgr.is_port_open()
+            if not is_running:
+                msg = "Local n8n is stopped. Press Alt+G to start it in the background."
+                self.wf_list.Append(msg)
+                speak(msg)
+            else:
+                speak(f"Connection error: {str(e)}")
 
     def _populate_workflows_list(self):
         query = self.wf_search_ctrl.GetValue().strip().lower()
@@ -593,7 +612,7 @@ class AccessibleN8nMainDialog:
 
         ctrl_sizer = wx.BoxSizer(wx.HORIZONTAL)
 
-        self.start_srv_btn = wx.Button(panel, label="&Start Local n8n Server (npx n8n)")
+        self.start_srv_btn = wx.Button(panel, label="&Start Local n8n Server")
         self.start_srv_btn.Bind(wx.EVT_BUTTON, self._on_start_server)
         ctrl_sizer.Add(self.start_srv_btn, 0, wx.RIGHT, 8)
 
@@ -628,27 +647,17 @@ class AccessibleN8nMainDialog:
         is_running, msg = self.server_mgr.get_status()
         self.server_status_text.SetLabel(f"Server Status: {msg}")
         self.server_log_ctrl.SetValue(self.server_mgr.get_recent_logs())
-        speak(f"Server status: {msg}")
 
     def _on_start_server(self, event):
-        speak("Initiating local n8n launch...")
-        success, msg = self.server_mgr.start_server()
-        if success:
-            play_success_sound()
-            speak(msg)
-        else:
-            play_error_sound()
-            speak(msg)
+        def _after_ready():
+            wx.CallAfter(self._refresh_workflows)
+            wx.CallAfter(self._refresh_server_status)
+
+        self.server_mgr.start_server(on_ready=_after_ready)
         self._refresh_server_status()
 
     def _on_stop_server(self, event):
-        success, msg = self.server_mgr.stop_server()
-        if success:
-            play_success_sound()
-            speak(msg)
-        else:
-            play_error_sound()
-            speak(msg)
+        self.server_mgr.stop_server()
         self._refresh_server_status()
 
     def _on_copy_server_logs(self, event):
