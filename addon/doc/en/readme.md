@@ -1,8 +1,9 @@
 # Accessible n8n - NVDA Add-on
 
-**Author:** Accessible Tools Team  
-**Compatibility:** NVDA 2023.1 to 2024.4+  
-**Shortcut:** `NVDA + Shift + N`
+**Author:** Dr. Rakesh (<rakesh.honistyboy@gmail.com>)  
+**Compatibility:** NVDA 2021.1 to 2026.2+  
+**Shortcut:** `NVDA + Shift + N`  
+**Repository:** [https://github.com/rakeshhonisty/accessible-n8n-nvda-addon](https://github.com/rakeshhonisty/accessible-n8n-nvda-addon)
 
 ---
 

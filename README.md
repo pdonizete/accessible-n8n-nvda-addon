@@ -1,10 +1,13 @@
 # Accessible n8n - NVDA Screen Reader Add-on
 
-[![Release NVDA Addon](https://github.com/accessible-tools/accessible-n8n-nvda-addon/actions/workflows/release.yml/badge.svg)](https://github.com/accessible-tools/accessible-n8n-nvda-addon/actions)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![NVDA Compatibility](https://img.shields.io/badge/NVDA-2023.1%20to%202024.4%2B-blue)](https://www.nvaccess.org/)
+[![Release NVDA Addon](https://github.com/rakeshhonisty/accessible-n8n-nvda-addon/actions/workflows/release.yml/badge.svg)](https://github.com/rakeshhonisty/accessible-n8n-nvda-addon/actions)
+[![License: GPL v2](https://img.shields.io/badge/License-GPL%20v2-blue.svg)](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html)
+[![NVDA Compatibility](https://img.shields.io/badge/NVDA-2021.1%20to%202026.2%2B-brightgreen)](https://www.nvaccess.org/)
 
-**Accessible n8n** makes [n8n](https://n8n.io) (the popular workflow automation and AI orchestration platform) completely accessible to visually impaired (VI) and blind screen reader users.
+**Accessible n8n** makes [n8n](https://n8n.io) (the popular workflow automation and AI orchestration platform) completely accessible to visually impaired and blind screen reader users.
+
+**Author:** Dr. Rakesh (<rakesh.honistyboy@gmail.com>)  
+**Repository:** [https://github.com/rakeshhonisty/accessible-n8n-nvda-addon](https://github.com/rakeshhonisty/accessible-n8n-nvda-addon)
 
 By utilizing n8n's public REST API and local process management, this add-on replaces the inaccessible graphical 2D drag-and-drop canvas with a keyboard-driven, screen-reader-first native interface.
 
@@ -43,8 +46,8 @@ By utilizing n8n's public REST API and local process management, this add-on rep
 
 ## Installation
 
-1. Download the latest `accessible_n8n-X.X.X.nvda-addon` from the [Releases](https://github.com/accessible-tools/accessible-n8n-nvda-addon/releases) page.
-2. Press `Enter` on the downloaded file in Windows Explorer or open NVDA Menu -> Tools -> Add-on store -> Install from file.
+1. Download the latest `accessible_n8n-1.0.0.nvda-addon` from the [Releases](https://github.com/rakeshhonisty/accessible-n8n-nvda-addon/releases) page (or from your Downloads folder).
+2. Press `Enter` on the `.nvda-addon` file in Windows Explorer or install it from NVDA Menu -> Tools -> Add-on store -> Install from file.
 3. Confirm the installation and restart NVDA.
 
 ---
@@ -53,19 +56,18 @@ By utilizing n8n's public REST API and local process management, this add-on rep
 
 ```bash
 # Clone the repository
-git clone https://github.com/accessible-tools/accessible-n8n-nvda-addon.git
+git clone https://github.com/rakeshhonisty/accessible-n8n-nvda-addon.git
 cd accessible-n8n-nvda-addon
 
 # Run unit tests
 python -m unittest discover -s tests
 
-# Build the .nvda-addon package
+# Build the .nvda-addon package (automatically packages and copies to Downloads)
 python build.py
 ```
-The output file will be saved in `dist/accessible_n8n-1.0.0.nvda-addon`.
 
 ---
 
 ## License
 
-This project is licensed under the MIT License.
+This project is licensed under the GPL v2 License.
