@@ -261,7 +261,7 @@ class CredentialPickerDialog:
         self.use_btn.Bind(wx.EVT_BUTTON, self._on_use)
         btn_sizer.Add(self.use_btn, 0, wx.RIGHT, 8)
 
-        self.create_btn = wx.Button(self.dialog, label="&Create New Credential...")
+        self.create_btn = wx.Button(self.dialog, label="Create New Crede&ntial...")
         self.create_btn.Bind(wx.EVT_BUTTON, self._on_create)
         btn_sizer.Add(self.create_btn, 0, wx.RIGHT, 8)
 
@@ -270,7 +270,7 @@ class CredentialPickerDialog:
         btn_sizer.Add(self.remove_btn, 0, wx.RIGHT, 8)
 
         btn_sizer.AddStretchSpacer()
-        cancel_btn = wx.Button(self.dialog, wx.ID_CANCEL, label="&Close")
+        cancel_btn = wx.Button(self.dialog, wx.ID_CANCEL, label="Clos&e")
         btn_sizer.Add(cancel_btn, 0)
 
         main_sizer.Add(btn_sizer, 0, wx.EXPAND | wx.ALL, 10)

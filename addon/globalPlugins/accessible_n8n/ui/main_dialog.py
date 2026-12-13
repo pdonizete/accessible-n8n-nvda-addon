@@ -175,7 +175,7 @@ class AccessibleN8nMainDialog:
         toggle_btn.Bind(wx.EVT_BUTTON, self._on_toggle_active)
         btn_grid.Add(toggle_btn, 0, wx.EXPAND)
 
-        dup_btn = wx.Button(panel, label="&Duplicate")
+        dup_btn = wx.Button(panel, label="Du&plicate")
         dup_btn.Bind(wx.EVT_BUTTON, self._on_duplicate_workflow)
         btn_grid.Add(dup_btn, 0, wx.EXPAND)
 
@@ -183,7 +183,7 @@ class AccessibleN8nMainDialog:
         del_btn.Bind(wx.EVT_BUTTON, self._on_delete_workflow)
         btn_grid.Add(del_btn, 0, wx.EXPAND)
 
-        save_tpl_btn = wx.Button(panel, label="Save as &Template...")
+        save_tpl_btn = wx.Button(panel, label="Save as Template...")
         save_tpl_btn.Bind(wx.EVT_BUTTON, self._on_save_as_template)
         btn_grid.Add(save_tpl_btn, 0, wx.EXPAND)
 
@@ -195,7 +195,7 @@ class AccessibleN8nMainDialog:
         export_btn.Bind(wx.EVT_BUTTON, self._on_export_workflow)
         btn_grid.Add(export_btn, 0, wx.EXPAND)
 
-        run_btn = wx.Button(panel, label="&Trigger / Test...")
+        run_btn = wx.Button(panel, label="Trigger / Test...")
         run_btn.Bind(wx.EVT_BUTTON, self._on_test_workflow)
         btn_grid.Add(run_btn, 0, wx.EXPAND)
 
@@ -648,7 +648,7 @@ class AccessibleN8nMainDialog:
 
         btn_grid = wx.GridSizer(rows=2, cols=3, vgap=6, hgap=6)
 
-        cfg_btn = wx.Button(panel, label="&Configure / Edit Key...")
+        cfg_btn = wx.Button(panel, label="Configure / Edit &Key...")
         cfg_btn.Bind(wx.EVT_BUTTON, self._on_configure_service)
         btn_grid.Add(cfg_btn, 0, wx.EXPAND)
 
@@ -656,7 +656,7 @@ class AccessibleN8nMainDialog:
         test_btn.Bind(wx.EVT_BUTTON, self._on_test_n8n_connection)
         btn_grid.Add(test_btn, 0, wx.EXPAND)
 
-        clear_btn = wx.Button(panel, label="&Clear Stored Key")
+        clear_btn = wx.Button(panel, label="Clear &Stored Key")
         clear_btn.Bind(wx.EVT_BUTTON, self._on_clear_service_key)
         btn_grid.Add(clear_btn, 0, wx.EXPAND)
 
@@ -754,7 +754,7 @@ class AccessibleN8nMainDialog:
         self.stop_srv_btn.Bind(wx.EVT_BUTTON, self._on_stop_server)
         ctrl_sizer.Add(self.stop_srv_btn, 0, wx.RIGHT, 8)
 
-        ref_srv_btn = wx.Button(panel, label="&Check Status")
+        ref_srv_btn = wx.Button(panel, label="Ch&eck Status")
         ref_srv_btn.Bind(wx.EVT_BUTTON, lambda e: self._refresh_server_status())
         ctrl_sizer.Add(ref_srv_btn, 0)
 

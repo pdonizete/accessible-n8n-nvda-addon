@@ -147,7 +147,7 @@ class NodeConfigDialog:
                 value_label = wx.StaticText(self.dialog, label=current_text)
                 row.Add(value_label, 1, wx.ALIGN_CENTER_VERTICAL)
 
-                btn = wx.Button(self.dialog, label="&Change...")
+                btn = wx.Button(self.dialog, label="Ch&ange...")
                 btn.SetName(slot_type)
                 btn.Bind(wx.EVT_BUTTON, self._on_choose_credential)
                 row.Add(btn, 0)
