@@ -286,9 +286,18 @@ class AccessibleN8nMainDialog:
         try:
             full_wf = self.api.get_workflow(wf_meta["id"])
             full_wf["name"] = f"{full_wf.get('name', 'Workflow')} (Copy)"
-            if "id" in full_wf:
-                del full_wf["id"]
-            res = self.api.create_workflow(full_wf)
+            # The n8n GET returns read-only fields (active, versionId, shared,
+            # ...) that the create endpoint rejects with HTTP 400, so the
+            # payload is rebuilt from scratch.
+            payload = {
+                "name": full_wf["name"],
+                "nodes": full_wf.get("nodes", []),
+                "connections": full_wf.get("connections", {}),
+                "settings": full_wf.get("settings", {"executionOrder": "v1"}),
+            }
+            if full_wf.get("tags"):
+                payload["tags"] = full_wf["tags"]
+            res = self.api.create_workflow(payload)
             play_success_sound()
             speak(f"Duplicated workflow as '{full_wf['name']}'.")
             self._refresh_workflows()
@@ -331,9 +340,18 @@ class AccessibleN8nMainDialog:
                         data = json.load(f)
                     if "nodes" not in data:
                         raise ValueError("Invalid workflow JSON. Missing 'nodes' array.")
-                    if "id" in data:
-                        del data["id"]
-                    res = self.api.create_workflow(data)
+                    # An exported workflow carries n8n read-only fields
+                    # (active, id, versionId, shared, ...) that the create
+                    # endpoint rejects with HTTP 400.
+                    payload = {
+                        "name": data.get("name", "Imported Workflow"),
+                        "nodes": data.get("nodes", []),
+                        "connections": data.get("connections", {}),
+                        "settings": data.get("settings", {"executionOrder": "v1"}),
+                    }
+                    if data.get("tags"):
+                        payload["tags"] = data["tags"]
+                    res = self.api.create_workflow(payload)
                     play_success_sound()
                     speak(f"Imported workflow: {res.get('name')}")
                     self._refresh_workflows()
@@ -358,10 +376,66 @@ class AccessibleN8nMainDialog:
             speak(f"Export failed: {str(e)}")
 
     def _on_test_workflow(self, event):
+        """
+        Test a workflow by triggering its webhook.
+
+        n8n's public API has no endpoint to run a workflow on demand
+        (POST /api/v1/workflows/{id}/run -> 405 and the internal /rest route
+        requires a browser session, not an API key). The webhook is the only
+        way to start a workflow from outside, so the add-on fires it and
+        reports the result.
+        """
         wf_meta = self._get_selected_workflow()
         if not wf_meta:
             return
-        speak(f"Testing workflow {wf_meta.get('name')}... Check Executions tab for results.")
+
+        wf_id = wf_meta["id"]
+        try:
+            full_wf = self.api.get_workflow(wf_id)
+        except N8nApiError as e:
+            play_error_sound()
+            speak(f"Could not read the workflow: {str(e)}")
+            return
+
+        webhooks = []
+        for node in full_wf.get("nodes", []):
+            if node.get("type") != "n8n-nodes-base.webhook":
+                continue
+            params = node.get("parameters", {}) or {}
+            path = params.get("path")
+            if not path:
+                continue
+            method = str(params.get("httpMethod", "GET")).upper()
+            webhooks.append((node.get("name", "Webhook"), path, method))
+
+        if not webhooks:
+            speak(
+                "This workflow has no webhook node, so it cannot be triggered "
+                "from outside n8n. Add a Webhook Trigger node, or wait for its "
+                "schedule trigger."
+            )
+            return
+
+        base_url = self.api.base_url.rstrip("/")
+        name, path, method = webhooks[0]
+        url = f"{base_url}/webhook/{path}"
+        if method == "POST":
+            url = f"{base_url}/webhook/{path}"
+
+        speak(f"Triggering webhook '{name}' at {url}")
+        try:
+            import urllib.request
+            req = urllib.request.Request(url, method=method, data=b"" if method == "POST" else None)
+            with urllib.request.urlopen(req, timeout=self.api.timeout) as resp:
+                body = resp.read().decode("utf-8", "replace")[:200]
+                play_success_sound()
+                speak(f"Webhook triggered. n8n answered: {body}")
+        except Exception as e:
+            play_error_sound()
+            speak(f"Could not trigger the webhook: {str(e)}")
+            return
+
+        speak("The execution result appears in the Executions Log tab.")
 
     # ----------------------------------------------------
     # TAB 2: TEMPLATES HUB
@@ -459,7 +533,11 @@ class AccessibleN8nMainDialog:
             self.executions_data = res.get("data", [])
             self.exec_list.Clear()
             for ex in self.executions_data:
-                st = "SUCCESS" if ex.get("finished") and not ex.get("stoppedAt") is None else (ex.get("status") or "UNKNOWN").upper()
+                # n8n reports the outcome in the "status" field ("success",
+                # "error", "waiting", "running", "canceled"). The old logic
+                # mixed "finished" with "stoppedAt", which is also set on
+                # successful runs, so the status field is read directly.
+                st = (ex.get("status") or "UNKNOWN").upper()
                 wf_id = ex.get("workflowId", "N/A")
                 started = ex.get("startedAt", "N/A")
                 label = f"#{ex.get('id')} [{st}] - Started: {started} - Workflow: {wf_id}"

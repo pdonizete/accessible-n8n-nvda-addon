@@ -11,24 +11,28 @@ except ImportError:
     wx = None
 
 try:
-    from ..node_catalog import get_node_definition
+    from ..node_catalog import get_node_definition, get_node_credentials
     from ..workflow_builder import Node
     from ..speech_helper import speak
+    from .credential_picker_dialog import CredentialPickerDialog
 except (ImportError, ValueError):
-    from node_catalog import get_node_definition
+    from node_catalog import get_node_definition, get_node_credentials
     from workflow_builder import Node
     from speech_helper import speak
+    from credential_picker_dialog import CredentialPickerDialog
 
 
 class NodeConfigDialog:
     """wx.Dialog for editing parameters of an n8n node."""
 
-    def __init__(self, parent, node: Node):
+    def __init__(self, parent, node: Node, api_client=None):
         if not wx:
             return
         self.node = node
+        self.api = api_client
         self.definition = get_node_definition(node.type)
         self.field_controls = {}
+        self.credential_buttons = {}
 
         self.dialog = wx.Dialog(
             parent,
@@ -117,6 +121,44 @@ class NodeConfigDialog:
             raw_sizer.Add(self.raw_params_ctrl, 1, wx.EXPAND)
             main_sizer.Add(raw_sizer, 1, wx.EXPAND | wx.ALL, 8)
 
+        # Credentials section -----------------------------------------------------
+        cred_slots = get_node_credentials(self.node.type)
+        if cred_slots:
+            cred_box = wx.StaticBox(self.dialog, label="Credentials (n8n refuses to activate without them)")
+            cred_sizer = wx.StaticBoxSizer(cred_box, wx.VERTICAL)
+
+            attached = self.node.credentials or {}
+            for slot in cred_slots:
+                slot_type = slot.get("type", "")
+                label = slot.get("label") or slot_type
+                if slot.get("required"):
+                    label = f"{label} (required)"
+                current = attached.get(slot_type)
+                current_text = current.get("name") if current else "NOT SET"
+
+                row = wx.BoxSizer(wx.HORIZONTAL)
+                lbl = wx.StaticText(self.dialog, label=f"{label}:")
+                row.Add(lbl, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
+
+                value_label = wx.StaticText(self.dialog, label=current_text)
+                row.Add(value_label, 1, wx.ALIGN_CENTER_VERTICAL)
+
+                btn = wx.Button(self.dialog, label="&Change...")
+                btn.SetName(slot_type)
+                btn.Bind(wx.EVT_BUTTON, self._on_choose_credential)
+                row.Add(btn, 0)
+                cred_sizer.Add(row, 0, wx.EXPAND | wx.ALL, 6)
+
+                self.credential_buttons[slot_type] = (value_label, btn)
+
+            main_sizer.Add(cred_sizer, 0, wx.EXPAND | wx.ALL, 8)
+        elif self.api is not None:
+            hint = wx.StaticText(
+                self.dialog,
+                label="This node type does not declare a credential in n8n."
+            )
+            main_sizer.Add(hint, 0, wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
+
         # Disabled status checkbox
         self.disabled_chk = wx.CheckBox(self.dialog, label="&Disable this node during execution")
         self.disabled_chk.SetValue(self.node.disabled)
@@ -129,6 +171,35 @@ class NodeConfigDialog:
         self.dialog.SetSizerAndFit(main_sizer)
         self.dialog.SetMinSize((480, 400))
         self.name_ctrl.SetFocus()
+
+    def _on_choose_credential(self, event):
+        """Open the credential picker for the slot whose button was pressed."""
+        if not self.api:
+            speak("Connect to n8n first to manage credentials.")
+            return
+
+        slot_type = event.GetEventObject().GetName() if hasattr(event.GetEventObject(), "GetName") else None
+        slot = None
+        for candidate in get_node_credentials(self.node.type):
+            if candidate.get("type") == slot_type:
+                slot = candidate
+                break
+        if slot is None:
+            # Fall back to the first slot when the event did not carry a name.
+            slots = get_node_credentials(self.node.type)
+            slot = slots[0] if slots else None
+        if slot is None:
+            return
+
+        dlg = CredentialPickerDialog(self.dialog, self.api, self.node, slot)
+        if dlg.ShowModal() == wx.ID_OK:
+            if dlg.selected_ref is None:
+                self.node.credentials.pop(slot["type"], None)
+            else:
+                self.node.credentials[slot["type"]] = dlg.selected_ref
+            label, _btn = self.credential_buttons.get(slot["type"], (None, None))
+            if label:
+                label.SetLabel(dlg.selected_ref["name"] if dlg.selected_ref else "NOT SET")
 
     def ShowModal(self):
         if not wx or not self.dialog:

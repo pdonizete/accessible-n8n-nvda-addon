@@ -412,7 +412,7 @@ class WorkflowEditorDialog:
         node = self.builder.get_node(node_name)
         if not node:
             return
-        dlg = NodeConfigDialog(self.dialog, node)
+        dlg = NodeConfigDialog(self.dialog, node, self.api)
         if dlg.ShowModal() == wx.ID_OK:
             self._refresh_nodes_list()
             speak(f"Configured node {node.name}.")
@@ -494,7 +494,8 @@ class WorkflowEditorDialog:
     def _on_save_to_n8n(self, event):
         # Update workflow name and active
         self.builder.name = self.wf_name_ctrl.GetValue().strip() or "Untitled Workflow"
-        self.builder.active = self.active_chk.GetValue()
+        wants_active = self.active_chk.GetValue()
+        self.builder.active = wants_active
 
         data = self.builder.to_dict()
         try:
@@ -505,6 +506,22 @@ class WorkflowEditorDialog:
                 res = self.api.create_workflow(data)
                 self.builder.id = res.get("id")
                 speak(f"Successfully created workflow {self.builder.name} on n8n (ID: {self.builder.id}).")
+
+            # "active" is a read-only field in the n8n body, so activation is a
+            # separate call made after the workflow exists.
+            if wants_active and self.builder.id:
+                try:
+                    self.api.activate_workflow(self.builder.id)
+                    speak("Workflow activated.")
+                except N8nApiError as e:
+                    play_error_sound()
+                    speak(f"Workflow saved but could not be activated: {str(e)}")
+            elif not wants_active and self.builder.id:
+                try:
+                    self.api.deactivate_workflow(self.builder.id)
+                except N8nApiError:
+                    pass
+
             play_success_sound()
         except N8nApiError as e:
             play_error_sound()
