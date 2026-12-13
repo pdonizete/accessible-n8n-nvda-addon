@@ -301,11 +301,50 @@ def build_set_params(fields: Dict[str, Any], existing: Dict[str, Any] | None = N
     return params
 
 
+def build_code_params(fields: Dict[str, Any], existing: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """
+    Parameters for a `code` node in the n8n 2.x shape.
+
+    n8n reads the script from `jsCode` or from `pythonCode`, depending on
+    the language. The add-on collects a single "Source Code" field, so
+    without this the script is written to `parameters.code`, which n8n
+    ignores and the node runs empty.
+    """
+    params: Dict[str, Any] = dict(existing or {})
+
+    source = fields.get("code")
+    if source is None:
+        source = fields.get("jsCode")
+    if source is None:
+        source = fields.get("pythonCode")
+
+    if source is None:
+        return params
+
+    language = fields.get("language") or params.get("language") or "javaScript"
+    is_python = str(language).lower() in ("python", "py", "python3")
+
+    if is_python:
+        params["language"] = "python"
+        params["pythonCode"] = source
+        params.pop("jsCode", None)
+    else:
+        params["language"] = "javaScript"
+        params["jsCode"] = source
+        params.pop("pythonCode", None)
+
+    # The flat key confuses n8n when both are present.
+    params.pop("code", None)
+
+    return params
+
+
 NODE_BUILDERS = {
     "n8n-nodes-base.if": build_if_params,
     "n8n-nodes-base.filter": build_filter_params,
     "n8n-nodes-base.switch": build_switch_params,
     "n8n-nodes-base.set": build_set_params,
+    "n8n-nodes-base.code": build_code_params,
 }
 
 

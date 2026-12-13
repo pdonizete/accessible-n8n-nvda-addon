@@ -141,6 +141,22 @@ def normalize_workflow_parameters(nodes: Any) -> int:
                 for k in flat:
                     params.pop(k, None)
 
+        elif node_type == "n8n-nodes-base.code":
+            # n8n reads the script from jsCode or pythonCode. A script
+            # written to the flat `code` key is ignored and the node runs
+            # empty.
+            flat_code = params.get("code")
+            if flat_code is not None:
+                language = params.get("language") or "javaScript"
+                is_python = str(language).lower() in ("python", "py", "python3")
+                if is_python:
+                    params["pythonCode"] = flat_code
+                    params.pop("jsCode", None)
+                else:
+                    params["jsCode"] = flat_code
+                    params.pop("pythonCode", None)
+                params.pop("code", None)
+
         if json.dumps(node.get("parameters"), sort_keys=True) != before:
             changed += 1
 
