@@ -133,11 +133,11 @@ class ExecutionViewerDialog:
 
         # Action buttons for right pane
         btn_pane_sizer = wx.BoxSizer(wx.HORIZONTAL)
-        self.copy_btn = wx.Button(self.dialog, label="Copy Output &JSON")
+        self.copy_btn = wx.Button(right_box, label="Copy Output &JSON")
         self.copy_btn.Bind(wx.EVT_BUTTON, self._on_copy_output)
         btn_pane_sizer.Add(self.copy_btn, 0, wx.RIGHT, 6)
 
-        self.copy_all_btn = wx.Button(self.dialog, label="Copy &Full Execution JSON")
+        self.copy_all_btn = wx.Button(right_box, label="Copy &Full Execution JSON")
         self.copy_all_btn.Bind(wx.EVT_BUTTON, self._on_copy_all)
         btn_pane_sizer.Add(self.copy_all_btn, 0)
 

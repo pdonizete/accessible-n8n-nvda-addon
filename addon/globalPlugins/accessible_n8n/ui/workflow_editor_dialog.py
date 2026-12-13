@@ -259,37 +259,37 @@ class WorkflowEditorDialog:
         nodes_box = wx.StaticBox(self.dialog, label="Workflow Nodes")
         nodes_box_sizer = wx.StaticBoxSizer(nodes_box, wx.VERTICAL)
 
-        nodes_desc = wx.StaticText(self.dialog, label="Nodes in Workflow:")
+        nodes_desc = wx.StaticText(nodes_box, label="Nodes in Workflow:")
         nodes_box_sizer.Add(nodes_desc, 0, wx.BOTTOM, 4)
 
-        self.nodes_list = wx.ListBox(self.dialog, style=wx.LB_SINGLE)
+        self.nodes_list = wx.ListBox(nodes_box, style=wx.LB_SINGLE)
         self.nodes_list.Bind(wx.EVT_LISTBOX, self._on_node_selection_changed)
         nodes_box_sizer.Add(self.nodes_list, 1, wx.EXPAND | wx.BOTTOM, 6)
 
         # Node action buttons
         btn_grid = wx.GridSizer(rows=2, cols=3, vgap=4, hgap=4)
 
-        self.add_node_btn = wx.Button(self.dialog, label="&Add Node...")
+        self.add_node_btn = wx.Button(nodes_box, label="&Add Node...")
         self.add_node_btn.Bind(wx.EVT_BUTTON, self._on_add_node)
         btn_grid.Add(self.add_node_btn, 0, wx.EXPAND)
 
-        self.cfg_node_btn = wx.Button(self.dialog, label="Configure &Node...")
+        self.cfg_node_btn = wx.Button(nodes_box, label="Configure &Node...")
         self.cfg_node_btn.Bind(wx.EVT_BUTTON, self._on_config_node)
         btn_grid.Add(self.cfg_node_btn, 0, wx.EXPAND)
 
-        self.del_node_btn = wx.Button(self.dialog, label="Remove Node")
+        self.del_node_btn = wx.Button(nodes_box, label="Remove Node")
         self.del_node_btn.Bind(wx.EVT_BUTTON, self._on_remove_node)
         btn_grid.Add(self.del_node_btn, 0, wx.EXPAND)
 
-        self.connect_btn = wx.Button(self.dialog, label="&Wire / Connect...")
+        self.connect_btn = wx.Button(nodes_box, label="&Wire / Connect...")
         self.connect_btn.Bind(wx.EVT_BUTTON, self._on_connect_nodes)
         btn_grid.Add(self.connect_btn, 0, wx.EXPAND)
 
-        self.disconnect_btn = wx.Button(self.dialog, label="&Disconnect...")
+        self.disconnect_btn = wx.Button(nodes_box, label="&Disconnect...")
         self.disconnect_btn.Bind(wx.EVT_BUTTON, self._on_disconnect_nodes)
         btn_grid.Add(self.disconnect_btn, 0, wx.EXPAND)
 
-        self.summary_btn = wx.Button(self.dialog, label="&Inspect Flow")
+        self.summary_btn = wx.Button(nodes_box, label="&Inspect Flow")
         self.summary_btn.Bind(wx.EVT_BUTTON, self._on_inspect_flow)
         btn_grid.Add(self.summary_btn, 0, wx.EXPAND)
 
@@ -301,7 +301,7 @@ class WorkflowEditorDialog:
         details_box_sizer = wx.StaticBoxSizer(details_box, wx.VERTICAL)
 
         self.node_info_text = wx.TextCtrl(
-            self.dialog,
+            details_box,
             style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_PROCESS_TAB
         )
         details_box_sizer.Add(self.node_info_text, 1, wx.EXPAND)

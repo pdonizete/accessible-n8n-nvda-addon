@@ -130,15 +130,15 @@ class CreateCredentialDialog:
                     label_text = f"{label_text} (required)"
 
                 row = wx.BoxSizer(wx.VERTICAL)
-                lbl = wx.StaticText(self.dialog, label=f"{label_text}:")
+                lbl = wx.StaticText(fields_box, label=f"{label_text}:")
                 row.Add(lbl, 0, wx.BOTTOM, 2)
 
                 if prop_type == "boolean":
-                    ctrl = wx.CheckBox(self.dialog, label=label_text)
+                    ctrl = wx.CheckBox(fields_box, label=label_text)
                     ctrl.SetValue(bool(prop.get("default", False)))
                     row.Add(ctrl, 0, wx.BOTTOM, 6)
                 elif prop_type == "number":
-                    ctrl = wx.TextCtrl(self.dialog, value=str(prop.get("default", "")))
+                    ctrl = wx.TextCtrl(fields_box, value=str(prop.get("default", "")))
                     row.Add(ctrl, 0, wx.EXPAND | wx.BOTTOM, 6)
                 else:
                     # Anything that can carry a secret is masked.
@@ -146,7 +146,7 @@ class CreateCredentialDialog:
                         "accesstoken", "token", "apikey", "password", "secret",
                         "clientsecret", "privatekey", "key",
                     ) or "password" in prop_key.lower() or "secret" in prop_key.lower()
-                    ctrl = wx.TextCtrl(self.dialog, style=wx.TE_PASSWORD if is_secret else 0)
+                    ctrl = wx.TextCtrl(fields_box, style=wx.TE_PASSWORD if is_secret else 0)
                     row.Add(ctrl, 0, wx.EXPAND | wx.BOTTOM, 6)
 
                 self.field_controls[prop_key] = (ctrl, prop_type)

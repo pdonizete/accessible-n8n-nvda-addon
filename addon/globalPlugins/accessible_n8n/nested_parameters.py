@@ -16,6 +16,11 @@ parameters in the shape n8n actually reads.
 import json
 from typing import Any, Dict, List, Optional
 
+try:
+    from .parameter_builders import INTERVAL_FIELDS, build_schedule_trigger_params
+except (ImportError, ValueError):
+    from parameter_builders import INTERVAL_FIELDS, build_schedule_trigger_params
+
 
 def _first_condition(params: Dict[str, Any]) -> Dict[str, Any]:
     """Return the first condition of a conditions container, creating it."""
@@ -35,6 +40,179 @@ def _first_condition(params: Dict[str, Any]) -> Dict[str, Any]:
         conditions[0] = condition
 
     return condition
+
+
+def _read_condition_fields(params: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    The flat fields of the first condition of a `conditions` container.
+
+    This is the inverse of `build_if_params` and `build_filter_params`.
+    Without it the dialog reads `parameters.rightValue`, which n8n never
+    writes: the value the user typed is stored inside
+    `conditions.conditions[0]` and comes back as the default.
+    """
+    container = params.get("conditions")
+    if not isinstance(container, dict):
+        return {}
+
+    conditions = container.get("conditions")
+    if not isinstance(conditions, list) or not conditions:
+        return {}
+
+    condition = conditions[0]
+    if not isinstance(condition, dict):
+        return {}
+
+    fields: Dict[str, Any] = {}
+
+    left_value = condition.get("leftValue")
+    if left_value is not None:
+        fields["leftValue"] = left_value
+
+    right_value = condition.get("rightValue")
+    if right_value is not None:
+        fields["rightValue"] = right_value
+
+    operator = condition.get("operator")
+    if isinstance(operator, dict):
+        operation = operator.get("operation")
+        if operation is not None:
+            fields["operation"] = operation
+
+    return fields
+
+
+def _read_code_fields(params: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    The flat fields of a `code` node.
+
+    The inverse of `build_code_params`: the script lives in `jsCode` or
+    `pythonCode`, never in `code`.
+    """
+    fields: Dict[str, Any] = {}
+
+    language = params.get("language")
+    if language is not None:
+        fields["language"] = language
+
+    if "pythonCode" in params:
+        fields["code"] = params["pythonCode"]
+    elif "jsCode" in params:
+        fields["code"] = params["jsCode"]
+    elif "code" in params:
+        fields["code"] = params["code"]
+
+    return fields
+
+
+def _read_set_fields(params: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    The flat fields of a `set` node.
+
+    The inverse of `build_set_params`: the assignments live in
+    `assignments.assignments[]`. The text the user typed is kept next to
+    them, so the dialog shows the same text and not a reformatted copy.
+    """
+    fields: Dict[str, Any] = {}
+
+    mode = params.get("mode")
+    if mode is not None:
+        fields["mode"] = mode
+
+    if "rawJson" in params:
+        fields["rawJson"] = params["rawJson"]
+        return fields
+
+    container = params.get("assignments")
+    assignments = None
+    if isinstance(container, dict):
+        assignments = container.get("assignments")
+    elif isinstance(container, list):
+        assignments = container
+
+    if isinstance(assignments, list) and assignments:
+        fields["rawJson"] = json.dumps(assignments, indent=2, ensure_ascii=False)
+
+    return fields
+
+
+def _read_switch_fields(params: Dict[str, Any]) -> Dict[str, Any]:
+    """The flat fields of a `switch` node."""
+    fields: Dict[str, Any] = {}
+
+    for key in ("mode", "numberOutputs"):
+        if key in params:
+            fields[key] = params[key]
+
+    rules = params.get("rules")
+    if isinstance(rules, dict):
+        values = rules.get("values")
+        fields["rules"] = json.dumps(values, indent=2, ensure_ascii=False)
+    elif isinstance(rules, list):
+        fields["rules"] = json.dumps(rules, indent=2, ensure_ascii=False)
+    elif isinstance(rules, str):
+        fields["rules"] = rules
+
+    return fields
+
+
+def _read_schedule_fields(params: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    The flat fields of a schedule trigger node.
+
+    The inverse of `build_schedule_trigger_params`: the interval lives in
+    `rule.interval[0]`, not in `interval_type` and `interval_value`.
+    """
+    fields: Dict[str, Any] = {}
+
+    rule = params.get("rule")
+    intervals = rule.get("interval") if isinstance(rule, dict) else None
+    if not isinstance(intervals, list) or not intervals:
+        return fields
+
+    entry = intervals[0]
+    if not isinstance(entry, dict):
+        return fields
+
+    field_name = entry.get("field")
+    if field_name:
+        fields["interval_type"] = field_name
+
+    for key in INTERVAL_FIELDS.values():
+        if key in entry:
+            fields["interval_value"] = entry[key]
+            break
+
+    return fields
+
+
+# The reader that goes with each builder. A node type without one keeps
+# its parameters flat, and the dialog reads them as they are.
+NODE_READERS = {
+    "n8n-nodes-base.if": _read_condition_fields,
+    "n8n-nodes-base.filter": _read_condition_fields,
+    "n8n-nodes-base.switch": _read_switch_fields,
+    "n8n-nodes-base.set": _read_set_fields,
+    "n8n-nodes-base.code": _read_code_fields,
+    "n8n-nodes-base.scheduleTrigger": _read_schedule_fields,
+}
+
+
+def read_node_fields(node_type: str, params: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    The values of a node as the configuration dialog shows them.
+
+    `params` are the parameters as n8n stores them. The result has one
+    entry per field of the node, ready to be shown in a control.
+    """
+    if not params:
+        return {}
+
+    reader = NODE_READERS.get(node_type)
+    if reader is None:
+        return dict(params)
+
+    return reader(params)
 
 
 def _operator_map(operation: str, current: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -265,10 +443,18 @@ def build_set_params(fields: Dict[str, Any], existing: Dict[str, Any] | None = N
 
     n8n 3.x expects `assignments.assignments[]`; the old flat
     `values` key is what breaks it.
+
+    The dialog collects the assignments in a single field, named
+    `rawJson`, and it holds a JSON list of `{name, value, type}` objects.
     """
     params: Dict[str, Any] = dict(existing or {})
 
-    raw = fields.get("assignments")
+    if "mode" in fields:
+        params["mode"] = fields["mode"]
+
+    raw = fields.get("rawJson")
+    if raw is None:
+        raw = fields.get("assignments")
     if raw is None:
         raw = fields.get("values")
 
@@ -278,11 +464,22 @@ def build_set_params(fields: Dict[str, Any], existing: Dict[str, Any] | None = N
     assignments: List[Dict[str, Any]] = []
 
     if isinstance(raw, str):
-        try:
-            parsed = json.loads(raw)
-            raw = parsed
-        except json.JSONDecodeError:
+        text = raw.strip()
+        if not text:
+            params["assignments"] = {"assignments": []}
+            params.pop("values", None)
             return params
+        try:
+            parsed = json.loads(text)
+        except json.JSONDecodeError:
+            # Keep the text so the user can see and fix it; n8n will
+            # report the invalid value itself.
+            params["rawJson"] = raw
+            return params
+        raw = parsed
+        # The text the user typed is kept, so opening the node again
+        # shows the same text instead of a reformatted copy of it.
+        params["rawJson"] = text
 
     if isinstance(raw, dict):
         raw = raw.get("assignments") or raw.get("values") or []
@@ -295,7 +492,7 @@ def build_set_params(fields: Dict[str, Any], existing: Dict[str, Any] | None = N
                 assignments.append({"name": item, "value": "", "type": "string"})
 
     params["assignments"] = {"assignments": assignments}
-    # The old key confuses n8n when both are present.
+    # The old keys confuse n8n when they are present.
     params.pop("values", None)
 
     return params
@@ -339,12 +536,26 @@ def build_code_params(fields: Dict[str, Any], existing: Dict[str, Any] | None = 
     return params
 
 
+def build_schedule_params(fields: Dict[str, Any], existing: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """
+    Parameters for a schedule trigger node in the n8n 2.x shape.
+
+    The interval lives in `rule.interval[0]`.
+    """
+    return build_schedule_trigger_params(
+        interval_type=fields.get("interval_type", "hours"),
+        interval_value=fields.get("interval_value", 1),
+        existing=existing,
+    )
+
+
 NODE_BUILDERS = {
     "n8n-nodes-base.if": build_if_params,
     "n8n-nodes-base.filter": build_filter_params,
     "n8n-nodes-base.switch": build_switch_params,
     "n8n-nodes-base.set": build_set_params,
     "n8n-nodes-base.code": build_code_params,
+    "n8n-nodes-base.scheduleTrigger": build_schedule_params,
 }
 
 

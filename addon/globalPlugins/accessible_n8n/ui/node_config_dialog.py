@@ -15,14 +15,14 @@ try:
     from ..workflow_builder import Node
     from ..speech_helper import speak
     from ..parameter_builders import build_schedule_trigger_params
-    from ..nested_parameters import build_nested_parameters
+    from ..nested_parameters import build_nested_parameters, read_node_fields
     from .credential_picker_dialog import CredentialPickerDialog
 except (ImportError, ValueError):
     from node_catalog import get_node_definition, get_node_credentials
     from workflow_builder import Node
     from speech_helper import speak
     from parameter_builders import build_schedule_trigger_params
-    from nested_parameters import build_nested_parameters
+    from nested_parameters import build_nested_parameters, read_node_fields
     from credential_picker_dialog import CredentialPickerDialog
 
 
@@ -66,6 +66,11 @@ class NodeConfigDialog:
 
         # Parameter fields from definition
         fields = self.definition.get("fields", [])
+        # n8n stores the real value inside a container for some node types
+        # (the condition of an `if` node, the script of a `code` node).
+        # The dialog shows one field per row, so the values are read back
+        # from the place n8n keeps them.
+        stored = read_node_fields(self.node.type, self.node.parameters)
         if fields:
             fields_box = wx.StaticBox(self.dialog, label="Parameters")
             fields_sizer = wx.StaticBoxSizer(fields_box, wx.VERTICAL)
@@ -74,32 +79,36 @@ class NodeConfigDialog:
                 key = fld["key"]
                 label_text = fld.get("label", key)
                 fld_type = fld.get("type", "string")
-                current_val = self.node.parameters.get(key, fld.get("default", ""))
+                current_val = stored.get(key, fld.get("default", ""))
 
                 row_sizer = wx.BoxSizer(wx.VERTICAL)
-                field_label = wx.StaticText(self.dialog, label=f"{label_text}:")
+                # The controls of a StaticBox must be children of the box,
+                # not of the dialog: wx refuses a window that belongs to
+                # two sizers, and a screen reader then reads the wrong
+                # group name.
+                field_label = wx.StaticText(fields_box, label=f"{label_text}:")
                 row_sizer.Add(field_label, 0, wx.BOTTOM, 2)
 
                 if fld_type == "choice":
                     choices = fld.get("choices", [])
-                    ctrl = wx.Choice(self.dialog, choices=choices)
+                    ctrl = wx.Choice(fields_box, choices=choices)
                     if str(current_val) in choices:
                         ctrl.SetStringSelection(str(current_val))
                     elif choices:
                         ctrl.SetSelection(0)
                 elif fld_type == "text":
                     ctrl = wx.TextCtrl(
-                        self.dialog,
+                        fields_box,
                         value=str(current_val) if current_val is not None else "",
                         style=wx.TE_MULTILINE | wx.TE_PROCESS_TAB,
                         size=(-1, 100)
                     )
                 elif fld_type == "boolean":
-                    ctrl = wx.CheckBox(self.dialog, label=label_text)
+                    ctrl = wx.CheckBox(fields_box, label=label_text)
                     ctrl.SetValue(bool(current_val))
                 else: # string / number
                     ctrl = wx.TextCtrl(
-                        self.dialog,
+                        fields_box,
                         value=str(current_val) if current_val is not None else ""
                     )
 
@@ -141,13 +150,13 @@ class NodeConfigDialog:
                 current_text = current.get("name") if current else "NOT SET"
 
                 row = wx.BoxSizer(wx.HORIZONTAL)
-                lbl = wx.StaticText(self.dialog, label=f"{label}:")
+                lbl = wx.StaticText(cred_box, label=f"{label}:")
                 row.Add(lbl, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
 
-                value_label = wx.StaticText(self.dialog, label=current_text)
+                value_label = wx.StaticText(cred_box, label=current_text)
                 row.Add(value_label, 1, wx.ALIGN_CENTER_VERTICAL)
 
-                btn = wx.Button(self.dialog, label="Ch&ange...")
+                btn = wx.Button(cred_box, label="Ch&ange...")
                 btn.SetName(slot_type)
                 btn.Bind(wx.EVT_BUTTON, self._on_choose_credential)
                 row.Add(btn, 0)
@@ -236,22 +245,14 @@ class NodeConfigDialog:
             # Some node types need their parameters reshaped before n8n will
             # honour them (schedule trigger -> rule.interval, if/filter ->
             # conditions.conditions[0]).
-            builder = (get_node_definition(self.node.type) or {}).get("parameterBuilder")
-            if builder == "scheduleTrigger":
-                self.node.parameters = build_schedule_trigger_params(
-                    interval_type=collected.get("interval_type", "hours"),
-                    interval_value=collected.get("interval_value", 1),
-                    existing=self.node.parameters,
-                )
+            nested = build_nested_parameters(
+                self.node.type, collected, self.node.parameters,
+                self.node.type_version,
+            )
+            if nested:
+                self.node.parameters = nested
             else:
-                nested = build_nested_parameters(
-                    self.node.type, collected, self.node.parameters,
-                    self.node.type_version,
-                )
-                if nested:
-                    self.node.parameters = nested
-                else:
-                    self.node.parameters.update(collected)
+                self.node.parameters.update(collected)
         elif hasattr(self, "raw_params_ctrl"):
             try:
                 parsed = json.loads(self.raw_params_ctrl.GetValue())
