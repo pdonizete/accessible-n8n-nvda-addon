@@ -76,61 +76,6 @@ class AccessibleN8nMainDialog:
         )
         self.dialog.SetMinSize((820, 600))
         self._init_ui()
-        self._init_accelerators()
-
-    def _init_accelerators(self):
-        """
-        Bind the keyboard shortcuts the buttons advertise.
-
-        The buttons say "F5" and "Alt+G", but a label alone does not make a
-        shortcut: a mnemonic only works with Alt and only on the focused
-        window. A screen reader user who works without a mouse needs the
-        real key binding.
-
-        The bindings live in a char hook instead of an accelerator table:
-        wxPython's accelerator table needs a native entry per shortcut and
-        the char hook behaves the same on every platform and under NVDA.
-        """
-        self.dialog.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
-
-    def _on_char_hook(self, event):
-        """
-        Handle the global shortcuts of the dialog.
-
-        Returns True when the key was consumed, so it does not travel on
-        to the focused control.
-        """
-        key = event.GetKeyCode()
-        modifiers = event.GetModifiers()
-
-        alt = bool(modifiers & wx.ACCEL_ALT)
-        ctrl = bool(modifiers & wx.ACCEL_CTRL)
-
-        if key == wx.WXK_F5 and not (alt or ctrl):
-            self._on_refresh_shortcut(event)
-            return True
-
-        if ctrl and key in (ord("R"), ord("r")):
-            self._on_refresh_shortcut(event)
-            return True
-
-        if alt:
-            tab_by_key = {
-                ord("W"): 0,   # Workflows
-                ord("T"): 1,   # Templates
-                ord("L"): 2,   # Executions Log
-                ord("C"): 3,   # Credentials
-                ord("S"): 4,   # Local Server
-            }
-            if key in tab_by_key:
-                self.notebook.SetSelection(tab_by_key[key])
-                return True
-
-            if key in (ord("Y"), ord("y")):
-                self._on_speak_execution_error(event)
-                return True
-
-        return False
 
     def _on_refresh_shortcut(self, event=None):
         """F5 refreshes whichever tab is showing."""
@@ -592,7 +537,7 @@ class AccessibleN8nMainDialog:
         view_btn.Bind(wx.EVT_BUTTON, self._on_view_execution)
         btn_sizer.Add(view_btn, 0, wx.RIGHT, 8)
 
-        why_btn = wx.Button(panel, label="&Why did it fail? (Alt+Y)")
+        why_btn = wx.Button(panel, label="&Why did it fail?")
         why_btn.Bind(wx.EVT_BUTTON, self._on_speak_execution_error)
         btn_sizer.Add(why_btn, 0, wx.RIGHT, 8)
 

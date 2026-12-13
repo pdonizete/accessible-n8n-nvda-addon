@@ -34,9 +34,7 @@ By utilizing n8n's public REST API and local process management, this add-on rep
 | `Alt + L` | Main Dialog | Switch to Executions Log tab |
 | `Alt + C` | Main Dialog | Switch to API & Credentials tab |
 | `Alt + S` | Main Dialog | Switch to Local Server tab |
-| `Alt + Y` | Main Dialog | Read out why the selected execution failed |
 | `F5` | Main Dialog | Refresh current list |
-| `Ctrl + R` | Main Dialog | Refresh current list |
 | `Alt + A` | Workflow Editor | Add new node |
 | `Alt + C` | Workflow Editor | Configure selected node parameters |
 | `Alt + W` | Workflow Editor | Wire / Connect nodes |
