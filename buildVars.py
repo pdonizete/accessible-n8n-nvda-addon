@@ -14,7 +14,7 @@ addon_info = {
         "credentials, and utilize workflow templates through an accessible "
         "keyboard-driven interface without requiring the graphical web canvas."
     ),
-    "addon_version": "1.1.0",
+    "addon_version": "1.1.1",
     "addon_author": "Dr. Rakesh <rakesh.honistyboy@gmail.com>",
     "addon_url": "https://github.com/pdonizete/accessible-n8n-nvda-addon",
     "addon_sourceURL": "https://github.com/pdonizete/accessible-n8n-nvda-addon",

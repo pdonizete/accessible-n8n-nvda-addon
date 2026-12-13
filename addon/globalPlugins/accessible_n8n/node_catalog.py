@@ -33,6 +33,7 @@ NODE_DEFINITIONS: Dict[str, Dict[str, Any]] = {
             {"key": "interval_type", "label": "Interval Type", "type": "choice", "choices": ["hours", "minutes", "days", "cronExpression"], "default": "hours"},
             {"key": "interval_value", "label": "Interval Value (number or cron string)", "type": "string", "default": "1"}
         ],
+        "parameterBuilder": "scheduleTrigger",
         "outputs": 1,
         "inputs": 0
     },

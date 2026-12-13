@@ -213,6 +213,24 @@ class N8nApiClient:
                           "shared", "nodeGroups", "meta", "triggerCount",
                           "sourceWorkflowId", "isArchived", "staticData"):
             payload.pop(read_only, None)
+
+        # n8n 2.x reads the schedule from `rule`, not from the old flat
+        # interval_type / interval_value keys. Normalising here means a
+        # workflow built with the old keys starts firing on the intended
+        # schedule instead of silently falling back to every hour.
+        try:
+            from parameter_builders import normalize_workflow_parameters
+        except ImportError:
+            try:
+                from .parameter_builders import normalize_workflow_parameters
+            except (ImportError, ValueError):
+                normalize_workflow_parameters = None
+        if normalize_workflow_parameters:
+            try:
+                normalize_workflow_parameters(payload.get("nodes"))
+            except Exception:
+                # Never block a save because of a parameter fix-up.
+                pass
         return payload
 
     def create_workflow(self, workflow_data: Dict[str, Any]) -> Dict[str, Any]:

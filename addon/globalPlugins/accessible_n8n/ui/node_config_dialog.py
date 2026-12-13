@@ -14,11 +14,13 @@ try:
     from ..node_catalog import get_node_definition, get_node_credentials
     from ..workflow_builder import Node
     from ..speech_helper import speak
+    from ..parameter_builders import build_schedule_trigger_params
     from .credential_picker_dialog import CredentialPickerDialog
 except (ImportError, ValueError):
     from node_catalog import get_node_definition, get_node_credentials
     from workflow_builder import Node
     from speech_helper import speak
+    from parameter_builders import build_schedule_trigger_params
     from credential_picker_dialog import CredentialPickerDialog
 
 
@@ -220,13 +222,26 @@ class NodeConfigDialog:
 
         # Update fields
         if self.field_controls:
+            collected = {}
             for key, (ctrl, fld_type) in self.field_controls.items():
                 if fld_type == "choice":
-                    self.node.parameters[key] = ctrl.GetStringSelection()
+                    collected[key] = ctrl.GetStringSelection()
                 elif fld_type == "boolean":
-                    self.node.parameters[key] = ctrl.GetValue()
+                    collected[key] = ctrl.GetValue()
                 else:
-                    self.node.parameters[key] = ctrl.GetValue()
+                    collected[key] = ctrl.GetValue()
+
+            # Some node types need their parameters reshaped before n8n will
+            # honour them (schedule trigger -> rule.interval).
+            builder = (get_node_definition(self.node.type) or {}).get("parameterBuilder")
+            if builder == "scheduleTrigger":
+                self.node.parameters = build_schedule_trigger_params(
+                    interval_type=collected.get("interval_type", "hours"),
+                    interval_value=collected.get("interval_value", 1),
+                    existing=self.node.parameters,
+                )
+            else:
+                self.node.parameters.update(collected)
         elif hasattr(self, "raw_params_ctrl"):
             try:
                 parsed = json.loads(self.raw_params_ctrl.GetValue())
