@@ -16,6 +16,7 @@ from typing import Optional, List, Dict, Any
 try:
     from ..api_client import N8nApiClient, N8nApiError
     from ..workflow_builder import WorkflowBuilder
+    from ..node_catalogue import NodeTypeCatalogue
     from ..credential_hub import CredentialHub, API_SERVICE_PROFILES
     from ..template_manager import TemplateManager
     from ..server_manager import LocalServerManager
@@ -34,6 +35,7 @@ try:
 except (ImportError, ValueError):
     from api_client import N8nApiClient, N8nApiError
     from workflow_builder import WorkflowBuilder
+    from node_catalogue import NodeTypeCatalogue
     from credential_hub import CredentialHub, API_SERVICE_PROFILES
     from template_manager import TemplateManager
     from server_manager import LocalServerManager
@@ -259,10 +261,31 @@ class AccessibleN8nMainDialog:
             return None
         return wf_data
 
+    def _catalogue(self) -> "NodeTypeCatalogue":
+        """
+        The catalogue of the node types of the instance.
+
+        It is asked for once and kept, so opening the editor does not
+        ask again. When the instance cannot be reached the add-on keeps
+        working with the types it knows.
+        """
+        if getattr(self, "_catalogue_cache", None) is not None:
+            return self._catalogue_cache
+
+        catalogue = NodeTypeCatalogue()
+        try:
+            catalogue.load(self.api.base_url, self.api.api_key)
+        except Exception:
+            catalogue.loaded = False
+        if not catalogue.loaded:
+            speak("Node catalogue of the instance is not available, using the built in types.")
+        self._catalogue_cache = catalogue
+        return catalogue
+
     def _on_new_workflow(self, event):
-        builder = WorkflowBuilder(name="New Automation Workflow")
+        builder = WorkflowBuilder(name="New Automation Workflow", catalogue=self._catalogue())
         builder.add_node("n8n-nodes-base.manualTrigger", "When clicking Test workflow")
-        dlg = WorkflowEditorDialog(self.dialog, builder, self.api)
+        dlg = WorkflowEditorDialog(self.dialog, builder, self.api, catalogue=self._catalogue())
         if dlg.ShowModal() == wx.ID_OK:
             self._refresh_workflows()
 
@@ -272,8 +295,8 @@ class AccessibleN8nMainDialog:
             return
         try:
             full_wf = self.api.get_workflow(wf_meta["id"])
-            builder = WorkflowBuilder.from_dict(full_wf)
-            dlg = WorkflowEditorDialog(self.dialog, builder, self.api)
+            builder = WorkflowBuilder.from_dict(full_wf, catalogue=self._catalogue())
+            dlg = WorkflowEditorDialog(self.dialog, builder, self.api, catalogue=self._catalogue())
             if dlg.ShowModal() == wx.ID_OK:
                 self._refresh_workflows()
         except N8nApiError as e:
@@ -502,7 +525,7 @@ class AccessibleN8nMainDialog:
         tpl_id = self.quick_tpl_list.GetClientData(sel)
         wf_builder = self.tpl_mgr.instantiate_template(tpl_id)
         if wf_builder:
-            dlg = WorkflowEditorDialog(self.dialog, wf_builder, self.api)
+            dlg = WorkflowEditorDialog(self.dialog, wf_builder, self.api, catalogue=self._catalogue())
             if dlg.ShowModal() == wx.ID_OK:
                 self._refresh_workflows()
 

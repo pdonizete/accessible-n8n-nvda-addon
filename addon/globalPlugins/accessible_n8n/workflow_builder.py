@@ -135,7 +135,8 @@ class WorkflowBuilder:
         name: str = "New Accessible Workflow",
         active: bool = False,
         tags: Optional[List[str]] = None,
-        settings: Optional[Dict[str, Any]] = None
+        settings: Optional[Dict[str, Any]] = None,
+        catalogue: Optional[Any] = None
     ):
         self.id = workflow_id
         self.name = name
@@ -147,6 +148,18 @@ class WorkflowBuilder:
         self.nodes: List[Node] = []
         # connections: { sourceNodeName: { "main": [ [ { "node": targetNodeName, "type": "main", "index": targetIndex } ] ] } }
         self.connections: Dict[str, Dict[str, List[List[Dict[str, Any]]]]] = {}
+        # The catalogue of the instance, when there is one. It knows the
+        # version of every node type.
+        self.catalogue = catalogue
+
+    def catalogue_version_for(self, node_type: str) -> Optional[float]:
+        """The version of a node type, as the instance says it."""
+        if not self.catalogue or not getattr(self.catalogue, "loaded", False):
+            return None
+        entry = (getattr(self.catalogue, "types", {}) or {}).get(node_type)
+        if not entry:
+            return None
+        return entry.get("typeVersion")
 
     def get_node(self, name_or_id: str) -> Optional[Node]:
         """Find node by name or unique ID."""
@@ -189,6 +202,12 @@ class WorkflowBuilder:
         if type_version is None:
             definition = get_node_definition(node_type)
             type_version = (definition or {}).get("typeVersion", 1.0)
+            # The catalogue of the instance knows the version of every
+            # type it has, and it is the truth. A type the add-on does
+            # not know at all gets the version the instance says.
+            catalogue_version = self.catalogue_version_for(node_type)
+            if catalogue_version:
+                type_version = catalogue_version
 
         node = Node(
             name=name,
@@ -294,6 +313,81 @@ class WorkflowBuilder:
                 output_slots[idx] = new_list
 
         return removed
+
+    def move_connection(
+        self,
+        source_name: str,
+        target_name: str,
+        source_output: Optional[int] = None,
+        target_input: Optional[int] = None,
+        new_target: Optional[str] = None,
+        new_source: Optional[str] = None,
+        new_source_output: Optional[int] = None,
+        new_target_input: Optional[int] = None
+    ) -> bool:
+        """
+        Change a connection that already exists.
+
+        A connection has a source, a slot of output of the source, a
+        target and a slot of input of the target. Any of the four can be
+        changed. The connection keeps its place in the order of the
+        list, so the flow of the graph does not jump around.
+        """
+        if source_name not in self.connections:
+            return False
+
+        new_target = new_target or target_name
+        new_source = new_source or source_name
+
+        if not self.get_node(new_source) or not self.get_node(new_target):
+            return False
+        if new_source == new_target:
+            return False
+
+        source_output = 0 if source_output is None else source_output
+        target_input = 0 if target_input is None else target_input
+        new_source_output = source_output if new_source_output is None else new_source_output
+        new_target_input = target_input if new_target_input is None else new_target_input
+
+        # The connection is looked for in every slot of the source, so a
+        # connection that is in the wrong slot can still be found.
+        found = None
+        for out_type, output_slots in self.connections[source_name].items():
+            for idx, slot_list in enumerate(output_slots):
+                for position, conn in enumerate(slot_list):
+                    if conn.get("node") == target_name and conn.get("index") == target_input:
+                        found = (out_type, idx, position, conn)
+                        break
+                if found:
+                    break
+            if found:
+                break
+
+        if not found:
+            return False
+
+        out_type, idx, position, conn = found
+
+        # The old place is freed.
+        self.connections[source_name][out_type][idx].pop(position)
+
+        # The new place is taken.
+        if new_source not in self.connections:
+            self.connections[new_source] = {}
+        if out_type not in self.connections[new_source]:
+            self.connections[new_source][out_type] = []
+        slots = self.connections[new_source][out_type]
+        while len(slots) <= new_source_output:
+            slots.append([])
+        slots[new_source_output].append({
+            "node": new_target,
+            "type": conn.get("type", "main"),
+            "index": new_target_input,
+        })
+
+        # An empty source keeps its place, so the slots of the graph do
+        # not move.
+        return True
 
     def get_node_connections(self, node_name: str) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
         """
@@ -439,14 +533,15 @@ class WorkflowBuilder:
         return data
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "WorkflowBuilder":
+    def from_dict(cls, data: Dict[str, Any], catalogue: Optional[Any] = None) -> "WorkflowBuilder":
         """Construct WorkflowBuilder from n8n workflow JSON."""
         wb = cls(
             workflow_id=data.get("id"),
             name=data.get("name", "Untitled Workflow"),
             active=data.get("active", False),
             tags=data.get("tags", []),
-            settings=data.get("settings", {"executionOrder": "v1"})
+            settings=data.get("settings", {"executionOrder": "v1"}),
+            catalogue=catalogue
         )
         for node_data in data.get("nodes", []):
             wb.nodes.append(Node.from_dict(node_data))

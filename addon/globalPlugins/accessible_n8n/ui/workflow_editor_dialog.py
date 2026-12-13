@@ -16,12 +16,14 @@ from typing import Optional, List, Dict, Any
 try:
     from ..workflow_builder import WorkflowBuilder, Node
     from ..node_catalog import NODE_CATEGORIES, get_nodes_by_category, get_node_definition
+    from ..node_catalogue import NodeTypeCatalogue
     from ..api_client import N8nApiClient, N8nApiError
     from ..speech_helper import speak, play_success_sound, play_error_sound
     from .node_config_dialog import NodeConfigDialog
 except (ImportError, ValueError):
     from workflow_builder import WorkflowBuilder, Node
     from node_catalog import NODE_CATEGORIES, get_nodes_by_category, get_node_definition
+    from node_catalogue import NodeTypeCatalogue
     from api_client import N8nApiClient, N8nApiError
     from speech_helper import speak, play_success_sound, play_error_sound
     from node_config_dialog import NodeConfigDialog
@@ -30,16 +32,18 @@ except (ImportError, ValueError):
 class ConnectNodesDialog:
     """Accessible dialog to wire source node output to target node input."""
 
-    def __init__(self, parent, builder: WorkflowBuilder, preselect_source: Optional[str] = None):
+    def __init__(self, parent, builder: WorkflowBuilder, preselect_source: Optional[str] = None,
+                 initial: Optional[Dict[str, Any]] = None, title: str = "Connect Nodes (Wire Connection)"):
         if not wx:
             return
         self.builder = builder
         self.dialog = wx.Dialog(
             parent,
-            title="Connect Nodes (Wire Connection)",
+            title=title,
             style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER
         )
         self.node_names = [n.name for n in self.builder.nodes]
+        self.initial = initial or {}
         self._init_ui(preselect_source)
 
     def _init_ui(self, preselect_source: Optional[str]):
@@ -57,7 +61,10 @@ class ConnectNodesDialog:
         # Source Node
         grid_sizer.Add(wx.StaticText(self.dialog, label="&Source Node (From):"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.src_choice = wx.Choice(self.dialog, choices=self.node_names)
-        if preselect_source and preselect_source in self.node_names:
+        initial_source = self.initial.get("source_node")
+        if initial_source and initial_source in self.node_names:
+            self.src_choice.SetStringSelection(initial_source)
+        elif preselect_source and preselect_source in self.node_names:
             self.src_choice.SetStringSelection(preselect_source)
         elif self.node_names:
             self.src_choice.SetSelection(0)
@@ -66,13 +73,16 @@ class ConnectNodesDialog:
         # Source Output Index
         grid_sizer.Add(wx.StaticText(self.dialog, label="Source Out&put Slot:"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.src_output_choice = wx.Choice(self.dialog, choices=["Main Output 0 (Default / True)", "Main Output 1 (False / Branch 2)", "Output 2", "Output 3"])
-        self.src_output_choice.SetSelection(0)
+        self.src_output_choice.SetSelection(min(self.initial.get("source_output", 0), 3))
         grid_sizer.Add(self.src_output_choice, 1, wx.EXPAND)
 
         # Target Node
         grid_sizer.Add(wx.StaticText(self.dialog, label="&Target Node (To):"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.target_choice = wx.Choice(self.dialog, choices=self.node_names)
-        if len(self.node_names) > 1:
+        initial_target = self.initial.get("target_node")
+        if initial_target and initial_target in self.node_names:
+            self.target_choice.SetStringSelection(initial_target)
+        elif len(self.node_names) > 1:
             # Pick a different default than source
             cur_src = self.src_choice.GetSelection()
             target_idx = 1 if cur_src == 0 else 0
@@ -84,7 +94,7 @@ class ConnectNodesDialog:
         # Target Input Index
         grid_sizer.Add(wx.StaticText(self.dialog, label="Target &Input Slot:"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.target_input_choice = wx.Choice(self.dialog, choices=["Main Input 0 (Default)", "Input 1", "Input 2"])
-        self.target_input_choice.SetSelection(0)
+        self.target_input_choice.SetSelection(min(self.initial.get("target_input", 0), 2))
         grid_sizer.Add(self.target_input_choice, 1, wx.EXPAND)
 
         main_sizer.Add(grid_sizer, 1, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 10)
@@ -122,12 +132,69 @@ class ConnectNodesDialog:
         return res
 
 
+class EditConnectionDialog(ConnectNodesDialog):
+    """
+    Accessible dialog to change a connection that already exists.
+
+    The dialogue of the new connection is used, with the values of the
+    old one already filled in. The connection is moved when the dialogue
+    is confirmed.
+    """
+
+    def __init__(self, parent, builder: WorkflowBuilder, connection: Dict[str, Any]):
+        if not wx:
+            return
+        self.connection = connection
+        super().__init__(
+            parent,
+            builder,
+            preselect_source=connection.get("source_node"),
+            initial=connection,
+            title="Edit Connection (Change Destination or Origin)",
+        )
+
+    def ShowModal(self):
+        if not wx or not self.dialog:
+            return 0
+        res = self.dialog.ShowModal()
+        if res == wx.ID_OK:
+            src = self.src_choice.GetStringSelection()
+            tgt = self.target_choice.GetStringSelection()
+            src_out = self.src_output_choice.GetSelection()
+            tgt_in = self.target_input_choice.GetSelection()
+
+            if src == tgt:
+                play_error_sound()
+                speak("A node cannot be connected to itself.")
+                return wx.ID_CANCEL
+
+            moved = self.builder.move_connection(
+                self.connection["source_node"],
+                self.connection["target_node"],
+                source_output=self.connection.get("source_output", 0),
+                target_input=self.connection.get("target_input", 0),
+                new_source=src,
+                new_target=tgt,
+                new_source_output=src_out,
+                new_target_input=tgt_in,
+            )
+            if moved:
+                play_success_sound()
+                speak(f"Connection changed to {src} to {tgt}.")
+            else:
+                play_error_sound()
+                speak("Failed to change the connection.")
+        self.dialog.Destroy()
+        return res
+
+
 class AddNodeDialog:
     """Accessible dialog to select and add a new node type."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, catalogue: Optional[NodeTypeCatalogue] = None):
         if not wx:
             return
+        self.catalogue = catalogue
         self.dialog = wx.Dialog(
             parent,
             title="Add New Node",
@@ -143,7 +210,8 @@ class AddNodeDialog:
         # Category Choice
         cat_sizer = wx.BoxSizer(wx.HORIZONTAL)
         cat_label = wx.StaticText(self.dialog, label="Cate&gory:")
-        self.cat_choice = wx.Choice(self.dialog, choices=NODE_CATEGORIES)
+        self.categories = self._categories()
+        self.cat_choice = wx.Choice(self.dialog, choices=self.categories)
         self.cat_choice.SetSelection(0)
         self.cat_choice.Bind(wx.EVT_CHOICE, self._on_category_changed)
         cat_sizer.Add(cat_label, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 8)
@@ -153,6 +221,11 @@ class AddNodeDialog:
         # Node Types List
         node_label = wx.StaticText(self.dialog, label="&Available Node Types:")
         main_sizer.Add(node_label, 0, wx.LEFT | wx.RIGHT, 8)
+
+        self.search_ctrl = wx.TextCtrl(self.dialog, value="", style=wx.TE_PROCESS_ENTER)
+        self.search_ctrl.SetHint("Search node types")
+        self.search_ctrl.Bind(wx.EVT_TEXT, self._on_search_changed)
+        main_sizer.Add(self.search_ctrl, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.BOTTOM, 8)
 
         self.nodes_list = wx.ListBox(self.dialog, style=wx.LB_SINGLE)
         self.nodes_list.Bind(wx.EVT_LISTBOX, self._on_node_selected)
@@ -180,20 +253,55 @@ class AddNodeDialog:
         self.dialog.SetMinSize((480, 420))
         self.nodes_list.SetFocus()
 
+    def _categories(self) -> List[str]:
+        """The categories of the instance, or the built in ones."""
+        if self.catalogue and self.catalogue.loaded:
+            categories = self.catalogue.categories()
+            if categories:
+                return categories
+        return list(NODE_CATEGORIES)
+
     def _on_category_changed(self, event):
         self._populate_category_nodes()
 
+    def _on_search_changed(self, event):
+        self._populate_category_nodes()
+
+    def _search_term(self) -> str:
+        return (self.search_ctrl.GetValue() or "").strip().lower()
+
     def _populate_category_nodes(self):
         cat = self.cat_choice.GetStringSelection()
-        nodes = get_nodes_by_category(cat)
+        term = self._search_term()
+
+        if self.catalogue and self.catalogue.loaded:
+            nodes = self.catalogue.nodes_in(cat)
+        else:
+            nodes = get_nodes_by_category(cat)
+
+        if term:
+            nodes = [
+                n for n in nodes
+                if term in (n.get("name") or "").lower()
+                or term in (n.get("node_type") or "").lower()
+                or term in (n.get("description") or "").lower()
+            ]
+
         self.nodes_list.Clear()
         self.category_nodes = nodes
         for item in nodes:
-            self.nodes_list.Append(f"{item['name']} - {item['description'][:60]}...", clientData=item["node_type"])
+            label = item.get("name") or item["node_type"]
+            description = (item.get("description") or "").strip()
+            if description:
+                self.nodes_list.Append(f"{label} - {description[:60]}...", clientData=item["node_type"])
+            else:
+                self.nodes_list.Append(label, clientData=item["node_type"])
 
         if self.nodes_list.GetCount() > 0:
             self.nodes_list.SetSelection(0)
             self._update_description()
+        else:
+            self.desc_text.SetLabel("No node type matches.")
 
     def _on_node_selected(self, event):
         self._update_description()
@@ -222,11 +330,13 @@ class AddNodeDialog:
 class WorkflowEditorDialog:
     """Main Accessible Workflow Builder Dialog."""
 
-    def __init__(self, parent, builder: WorkflowBuilder, api_client: N8nApiClient):
+    def __init__(self, parent, builder: WorkflowBuilder, api_client: N8nApiClient,
+                 catalogue: Optional[NodeTypeCatalogue] = None):
         if not wx:
             return
         self.builder = builder
         self.api = api_client
+        self.catalogue = catalogue
         self.parent = parent
 
         self.dialog = wx.Dialog(
@@ -267,7 +377,7 @@ class WorkflowEditorDialog:
         nodes_box_sizer.Add(self.nodes_list, 1, wx.EXPAND | wx.BOTTOM, 6)
 
         # Node action buttons
-        btn_grid = wx.GridSizer(rows=2, cols=3, vgap=4, hgap=4)
+        btn_grid = wx.GridSizer(rows=3, cols=3, vgap=4, hgap=4)
 
         self.add_node_btn = wx.Button(nodes_box, label="&Add Node...")
         self.add_node_btn.Bind(wx.EVT_BUTTON, self._on_add_node)
@@ -288,6 +398,10 @@ class WorkflowEditorDialog:
         self.disconnect_btn = wx.Button(nodes_box, label="&Disconnect...")
         self.disconnect_btn.Bind(wx.EVT_BUTTON, self._on_disconnect_nodes)
         btn_grid.Add(self.disconnect_btn, 0, wx.EXPAND)
+
+        self.edit_conn_btn = wx.Button(nodes_box, label="&Edit Connection...")
+        self.edit_conn_btn.Bind(wx.EVT_BUTTON, self._on_edit_connection)
+        btn_grid.Add(self.edit_conn_btn, 0, wx.EXPAND)
 
         self.summary_btn = wx.Button(nodes_box, label="&Inspect Flow")
         self.summary_btn.Bind(wx.EVT_BUTTON, self._on_inspect_flow)
@@ -384,9 +498,11 @@ class WorkflowEditorDialog:
         self.node_info_text.SetValue("\n".join(lines))
 
     def _on_add_node(self, event):
-        dlg = AddNodeDialog(self.dialog)
+        dlg = AddNodeDialog(self.dialog, catalogue=self.catalogue)
         if dlg.ShowModal() == wx.ID_OK and dlg.selected_node_type:
-            def_data = get_node_definition(dlg.selected_node_type)
+            def_data = get_node_definition(dlg.selected_node_type) or {}
+            if not def_data and self.catalogue:
+                def_data = self.catalogue.definition_of(dlg.selected_node_type) or {}
             params = dict(def_data.get("defaultParameters", {}))
             new_node = self.builder.add_node(
                 node_type=dlg.selected_node_type,
@@ -466,6 +582,54 @@ class WorkflowEditorDialog:
             play_success_sound()
             speak("Connection removed.")
         choice_dlg.Destroy()
+
+    def _on_edit_connection(self, event):
+        """
+        Change a connection that already exists.
+
+        The node that is selected is the one the connections are read
+        from. The list holds every connection that leaves it and every
+        connection that arrives at it.
+        """
+        sel = self.nodes_list.GetSelection()
+        if sel == wx.NOT_FOUND:
+            speak("Please select a node to manage connections.")
+            return
+        node_name = self.nodes_list.GetClientData(sel)
+        inc, outg = self.builder.get_node_connections(node_name)
+
+        all_conns = []
+        for c in outg:
+            all_conns.append({
+                "label": f"Outgoing: {c['source_node']} to {c['target_node']} (output {c['source_output']})",
+                "source_node": c["source_node"],
+                "target_node": c["target_node"],
+                "source_output": c["source_output"],
+                "target_input": c["target_input"],
+            })
+        for c in inc:
+            all_conns.append({
+                "label": f"Incoming: {c['source_node']} to {c['target_node']} (output {c['source_output']})",
+                "source_node": c["source_node"],
+                "target_node": c["target_node"],
+                "source_output": c["source_output"],
+                "target_input": c["target_input"],
+            })
+
+        if not all_conns:
+            speak(f"Node {node_name} has no connections to edit.")
+            return
+
+        choices = [c["label"] for c in all_conns]
+        choice_dlg = wx.SingleChoiceDialog(self.dialog, "Select connection to edit:", "Edit Connection", choices)
+        if choice_dlg.ShowModal() == wx.ID_OK:
+            connection = all_conns[choice_dlg.GetSelection()]
+            choice_dlg.Destroy()
+            dlg = EditConnectionDialog(self.dialog, self.builder, connection)
+            if dlg.ShowModal() == wx.ID_OK:
+                self._refresh_nodes_list()
+        else:
+            choice_dlg.Destroy()
 
     def _on_inspect_flow(self, event):
         summary = self.builder.get_readable_summary()
