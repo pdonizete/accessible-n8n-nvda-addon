@@ -127,7 +127,7 @@ class ExecutionViewerDialog:
 
         self.output_text = wx.TextCtrl(
             right_box,
-            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_PROCESS_TAB
+            style=wx.TE_MULTILINE | wx.TE_READONLY
         )
         right_sizer.Add(self.output_text, 1, wx.EXPAND | wx.BOTTOM, 6)
 

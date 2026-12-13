@@ -97,10 +97,14 @@ class NodeConfigDialog:
                     elif choices:
                         ctrl.SetSelection(0)
                 elif fld_type == "text":
+                    # No TE_PROCESS_TAB: the Tab key becomes a tab
+                    # character inside the box instead of moving to the
+                    # next control, so the user gets stuck in the field
+                    # and can neither go forward nor back.
                     ctrl = wx.TextCtrl(
                         fields_box,
                         value=str(current_val) if current_val is not None else "",
-                        style=wx.TE_MULTILINE | wx.TE_PROCESS_TAB,
+                        style=wx.TE_MULTILINE,
                         size=(-1, 100)
                     )
                 elif fld_type == "boolean":
@@ -128,7 +132,7 @@ class NodeConfigDialog:
             self.raw_params_ctrl = wx.TextCtrl(
                 self.dialog,
                 value=formatted_json,
-                style=wx.TE_MULTILINE | wx.TE_PROCESS_TAB,
+                style=wx.TE_MULTILINE,
                 size=(-1, 150)
             )
             raw_sizer.Add(self.raw_params_ctrl, 1, wx.EXPAND)

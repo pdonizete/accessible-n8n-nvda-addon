@@ -767,7 +767,7 @@ class AccessibleN8nMainDialog:
         # the panel: wx refuses a window that belongs to two sizers.
         self.server_log_ctrl = wx.TextCtrl(
             log_box,
-            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_PROCESS_TAB
+            style=wx.TE_MULTILINE | wx.TE_READONLY
         )
         log_sizer.Add(self.server_log_ctrl, 1, wx.EXPAND | wx.BOTTOM, 6)
 

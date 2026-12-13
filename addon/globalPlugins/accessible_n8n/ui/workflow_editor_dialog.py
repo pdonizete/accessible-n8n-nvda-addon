@@ -302,7 +302,7 @@ class WorkflowEditorDialog:
 
         self.node_info_text = wx.TextCtrl(
             details_box,
-            style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_PROCESS_TAB
+            style=wx.TE_MULTILINE | wx.TE_READONLY
         )
         details_box_sizer.Add(self.node_info_text, 1, wx.EXPAND)
         center_sizer.Add(details_box_sizer, 1, wx.EXPAND)
@@ -471,7 +471,7 @@ class WorkflowEditorDialog:
         summary = self.builder.get_readable_summary()
         flow_dlg = wx.Dialog(self.dialog, title="Workflow Flow Summary", style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         f_sizer = wx.BoxSizer(wx.VERTICAL)
-        f_text = wx.TextCtrl(flow_dlg, value=summary, style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_PROCESS_TAB, size=(500, 350))
+        f_text = wx.TextCtrl(flow_dlg, value=summary, style=wx.TE_MULTILINE | wx.TE_READONLY, size=(500, 350))
         f_sizer.Add(f_text, 1, wx.EXPAND | wx.ALL, 10)
         btn = flow_dlg.CreateButtonSizer(wx.OK)
         f_sizer.Add(btn, 0, wx.ALIGN_RIGHT | wx.RIGHT | wx.BOTTOM, 10)

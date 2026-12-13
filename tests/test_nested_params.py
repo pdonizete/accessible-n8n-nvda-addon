@@ -151,10 +151,14 @@ class TestBuildNestedParametersDispatch(unittest.TestCase):
         params = build_nested_parameters("n8n-nodes-base.if", {"leftValue": "a", "rightValue": "b"})
         self.assertIn("conditions", params)
 
-    def test_unknown_type_is_untouched(self):
-        existing = {"chatId": "123"}
+    def test_unknown_type_keeps_the_value_the_user_typed(self):
+        # A node type without a nested shape keeps its values in plain
+        # keys, so the value typed has to replace the old one. Keeping
+        # the old value is what made the node come back with its default.
+        existing = {"chatId": "123", "text": "antigo"}
         params = build_nested_parameters("n8n-nodes-base.telegram", {"text": "oi"}, existing)
-        self.assertEqual(params, existing)
+        self.assertEqual(params["text"], "oi")
+        self.assertEqual(params["chatId"], "123")
 
 
 class TestNormalizeRepairsLegacyWorkflows(unittest.TestCase):

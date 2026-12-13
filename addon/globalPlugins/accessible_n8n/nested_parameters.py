@@ -549,6 +549,21 @@ def build_schedule_params(fields: Dict[str, Any], existing: Dict[str, Any] | Non
     )
 
 
+def build_flat_params(fields: Dict[str, Any], existing: Dict[str, Any] | None = None) -> Dict[str, Any]:
+    """
+    Parameters for a node type that keeps its values in plain keys.
+
+    This is what every node type without a nested shape needs: the value
+    the user typed replaces the one that was there. Without this, opening
+    a node, changing a field and saving left the old value in place and
+    the node came back with its default.
+    """
+    params: Dict[str, Any] = dict(existing or {})
+    for key, value in fields.items():
+        params[key] = value
+    return params
+
+
 NODE_BUILDERS = {
     "n8n-nodes-base.if": build_if_params,
     "n8n-nodes-base.filter": build_filter_params,
@@ -571,7 +586,9 @@ def build_nested_parameters(
     """
     builder = NODE_BUILDERS.get(node_type)
     if builder is None:
-        return dict(existing or {})
+        # A node type with plain keys: the value the user typed is the
+        # value that is saved.
+        return build_flat_params(fields, existing)
     if builder in (build_if_params, build_filter_params):
         return builder(fields, existing, node_version)
     return builder(fields, existing)

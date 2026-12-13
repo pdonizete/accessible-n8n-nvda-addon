@@ -54,7 +54,11 @@ def build_schedule_trigger_params(
     try:
         number = max(1, int(float(value)))
     except (TypeError, ValueError):
-        number = 1
+        # The value is not a number. Keeping it lets n8n report the
+        # problem instead of the schedule silently going back to the
+        # default and the user never knowing why.
+        params["rule"] = {"interval": [{"field": interval_type, key: value}]}
+        return params
 
     params["rule"] = {"interval": [{"field": interval_type, key: number}]}
     return params

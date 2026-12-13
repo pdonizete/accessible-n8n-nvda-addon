@@ -48,10 +48,12 @@ class TestScheduleTriggerParams(unittest.TestCase):
             {"field": "cronExpression", "expression": "0 9 * * 1"},
         )
 
-    def test_invalid_value_falls_back_to_one(self):
+    def test_invalid_value_is_kept_so_n8n_can_report_it(self):
+        # The old behaviour replaced the value with 1, so the schedule
+        # silently went back to the default and the user never knew.
         self.assertEqual(
             build_schedule_trigger_params("minutes", "abc")["rule"]["interval"][0]["minutesInterval"],
-            1,
+            "abc",
         )
 
     def test_other_parameters_are_kept(self):
