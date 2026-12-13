@@ -13,6 +13,29 @@ from typing import Any, Dict
 
 import json
 
+try:
+    from .nested_parameters import condition_version_for
+except (ImportError, ValueError):
+    try:
+        from nested_parameters import condition_version_for
+    except (ImportError, ValueError):
+        def condition_version_for(node_version: Any) -> int:
+            """
+            The `conditions.options.version` value n8n expects for a node
+            version: 2.4 wants 4, 2.3 wants 3, 2.2 wants 2, 2.1 wants 1.
+            """
+            try:
+                version = float(node_version)
+            except (TypeError, ValueError):
+                version = 2.4
+            if version >= 2.4:
+                return 4
+            if version >= 2.3:
+                return 3
+            if version >= 2.2:
+                return 2
+            return 1
+
 INTERVAL_FIELDS = {
     "hours": "hoursInterval",
     "minutes": "minutesInterval",
@@ -78,6 +101,43 @@ def build_parameters(node_type: str, fields: Dict[str, Any], existing: Dict[str,
     return dict(existing or {})
 
 
+def _needs_condition_v2(node: Dict[str, Any]) -> bool:
+    """
+    Does this condition node have to move to version 2?
+
+    A node that says version 1 is read by the old code, which expects
+    the condition in conditions.string[] with value1/value2. A node that
+    carries the version 2 shape (conditions.conditions[0] with
+    leftValue/rightValue) but still says version 1 is never compared, so
+    it always takes the same branch. The version has to follow the
+    parameters.
+    """
+    try:
+        version = float(node.get("typeVersion", 1))
+    except (TypeError, ValueError):
+        version = 1.0
+    if version >= 2.0:
+        return False
+
+    params = node.get("parameters") or {}
+    container = params.get("conditions")
+    if not isinstance(container, dict):
+        return False
+
+    # The old shape: conditions.string[] with value1/value2.
+    if isinstance(container.get("string"), list):
+        return False
+
+    # The new shape without the version marker: conditions.conditions[0].
+    conditions = container.get("conditions")
+    if isinstance(conditions, list) and conditions:
+        first = conditions[0]
+        if isinstance(first, dict) and ("leftValue" in first or "rightValue" in first):
+            return True
+
+    return False
+
+
 def normalize_workflow_parameters(nodes: Any) -> int:
     """
     Fix the parameters of every node in a workflow in place and return how
@@ -125,6 +185,16 @@ def normalize_workflow_parameters(nodes: Any) -> int:
             node["parameters"] = params_new
 
         elif node_type in ("n8n-nodes-base.if", "n8n-nodes-base.filter"):
+            # The version of the node decides the shape of the condition.
+            # Version 1 keeps it in conditions.string[] with value1/value2
+            # and the operation "equal"; version 2 keeps it in
+            # conditions.conditions[0] with leftValue/rightValue and the
+            # operation "equals". The parameters the add-on builds are
+            # the version 2 shape, so a node that still says version 1
+            # never compares anything and always takes the same branch.
+            if _needs_condition_v2(node):
+                node["typeVersion"] = 2.4
+
             # A flat leftValue / rightValue means the value never reached
             # the condition n8n reads.
             flat = {k: params[k] for k in ("leftValue", "rightValue", "operation") if k in params}
@@ -144,6 +214,22 @@ def normalize_workflow_parameters(nodes: Any) -> int:
                             condition["operator"] = op
                 for k in flat:
                     params.pop(k, None)
+
+            # The version 2 condition needs its version marker, otherwise
+            # n8n stores it but never compares it. The marker follows the
+            # version of the node: 2.4 wants 4, 2.3 wants 3, and so on.
+            container = params.get("conditions")
+            if isinstance(container, dict):
+                options = container.get("options")
+                if not isinstance(options, dict):
+                    options = {}
+                    container["options"] = options
+                wanted = condition_version_for(node.get("typeVersion", 2.4))
+                if options.get("version") != wanted:
+                    options["version"] = wanted
+                options.setdefault("caseSensitive", True)
+                options.setdefault("typeValidation", "strict")
+                options.setdefault("leftValue", "")
 
         elif node_type == "n8n-nodes-base.code":
             # n8n reads the script from jsCode or pythonCode. A script

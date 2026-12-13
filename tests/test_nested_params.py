@@ -183,11 +183,18 @@ class TestNormalizeRepairsLegacyWorkflows(unittest.TestCase):
         self.assertNotIn("leftValue", nodes[0]["parameters"])
 
     def test_a_correct_if_is_left_alone(self):
+        # The condition is right and the node says version 2.4, so
+        # nothing has to be changed.
         nodes = [{
             "name": "if",
             "type": "n8n-nodes-base.if",
-            "parameters": {"conditions": {"conditions": [{"leftValue": "a", "rightValue": "b",
-                                                          "operator": {"type": "string", "operation": "equals"}}]}},
+            "typeVersion": 2.4,
+            "parameters": {"conditions": {"options": {"version": 4, "caseSensitive": True,
+                                                     "typeValidation": "strict",
+                                                     "leftValue": ""},
+                                          "conditions": [{"leftValue": "a", "rightValue": "b",
+                                                          "operator": {"type": "string", "operation": "equals"}}],
+                                          "combinator": "and"}},
         }]
         self.assertEqual(normalize_workflow_parameters(nodes), 0)
 

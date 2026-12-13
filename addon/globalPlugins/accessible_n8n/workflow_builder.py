@@ -10,13 +10,16 @@ import json
 from typing import Dict, Any, List, Optional, Tuple
 
 try:
-    from .node_catalog import get_node_credentials
+    from .node_catalog import get_node_credentials, get_node_definition
 except (ImportError, ValueError):
     try:
-        from node_catalog import get_node_credentials
+        from node_catalog import get_node_credentials, get_node_definition
     except ImportError:
         def get_node_credentials(node_type: str) -> List[Dict[str, Any]]:
             return []
+
+        def get_node_definition(node_type: str) -> Optional[Dict[str, Any]]:
+            return None
 
 
 def missing_required_credentials(node) -> List[str]:
@@ -158,7 +161,8 @@ class WorkflowBuilder:
         name: Optional[str] = None,
         parameters: Optional[Dict[str, Any]] = None,
         credentials: Optional[Dict[str, Any]] = None,
-        position: Optional[List[int]] = None
+        position: Optional[List[int]] = None,
+        type_version: Optional[float] = None
     ) -> Node:
         """Add a new node with automatic unique naming and layout coordinates."""
         if not name:
@@ -175,9 +179,21 @@ class WorkflowBuilder:
             idx = len(self.nodes)
             position = [240 + (idx * 220), 300]
 
+        # The version of the node decides the shape of its parameters.
+        # An `if` node with version 1 keeps its condition in
+        # conditions.string[] with value1/value2, while version 2 keeps it
+        # in conditions.conditions[0] with leftValue/rightValue. A node
+        # that was added without a version got 1.0 and the parameters the
+        # add-on builds were never read, so the node always took the same
+        # branch.
+        if type_version is None:
+            definition = get_node_definition(node_type)
+            type_version = (definition or {}).get("typeVersion", 1.0)
+
         node = Node(
             name=name,
             node_type=node_type,
+            type_version=type_version,
             parameters=parameters or {},
             credentials=credentials or {},
             position=position
