@@ -15,12 +15,14 @@ try:
     from ..workflow_builder import Node
     from ..speech_helper import speak
     from ..parameter_builders import build_schedule_trigger_params
+    from ..nested_parameters import build_nested_parameters
     from .credential_picker_dialog import CredentialPickerDialog
 except (ImportError, ValueError):
     from node_catalog import get_node_definition, get_node_credentials
     from workflow_builder import Node
     from speech_helper import speak
     from parameter_builders import build_schedule_trigger_params
+    from nested_parameters import build_nested_parameters
     from credential_picker_dialog import CredentialPickerDialog
 
 
@@ -232,7 +234,8 @@ class NodeConfigDialog:
                     collected[key] = ctrl.GetValue()
 
             # Some node types need their parameters reshaped before n8n will
-            # honour them (schedule trigger -> rule.interval).
+            # honour them (schedule trigger -> rule.interval, if/filter ->
+            # conditions.conditions[0]).
             builder = (get_node_definition(self.node.type) or {}).get("parameterBuilder")
             if builder == "scheduleTrigger":
                 self.node.parameters = build_schedule_trigger_params(
@@ -241,7 +244,14 @@ class NodeConfigDialog:
                     existing=self.node.parameters,
                 )
             else:
-                self.node.parameters.update(collected)
+                nested = build_nested_parameters(
+                    self.node.type, collected, self.node.parameters,
+                    self.node.type_version,
+                )
+                if nested:
+                    self.node.parameters = nested
+                else:
+                    self.node.parameters.update(collected)
         elif hasattr(self, "raw_params_ctrl"):
             try:
                 parsed = json.loads(self.raw_params_ctrl.GetValue())

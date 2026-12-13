@@ -20,6 +20,11 @@ try:
     from ..template_manager import TemplateManager
     from ..server_manager import LocalServerManager
     from ..speech_helper import speak, play_success_sound, play_error_sound
+    from ..execution_errors import (
+        describe_failure,
+        find_failed_nodes,
+        summarize_execution,
+    )
 
     from .workflow_editor_dialog import WorkflowEditorDialog
     from .node_config_dialog import NodeConfigDialog
@@ -33,6 +38,11 @@ except (ImportError, ValueError):
     from template_manager import TemplateManager
     from server_manager import LocalServerManager
     from speech_helper import speak, play_success_sound, play_error_sound
+    from execution_errors import (
+        describe_failure,
+        find_failed_nodes,
+        summarize_execution,
+    )
 
     from workflow_editor_dialog import WorkflowEditorDialog
     from node_config_dialog import NodeConfigDialog
@@ -66,6 +76,71 @@ class AccessibleN8nMainDialog:
         )
         self.dialog.SetMinSize((820, 600))
         self._init_ui()
+        self._init_accelerators()
+
+    def _init_accelerators(self):
+        """
+        Bind the keyboard shortcuts the buttons advertise.
+
+        The buttons say "F5" and "Alt+G", but a label alone does not make a
+        shortcut: a mnemonic only works with Alt and only on the focused
+        window. A screen reader user who works without a mouse needs the
+        real key binding.
+
+        The bindings live in a char hook instead of an accelerator table:
+        wxPython's accelerator table needs a native entry per shortcut and
+        the char hook behaves the same on every platform and under NVDA.
+        """
+        self.dialog.Bind(wx.EVT_CHAR_HOOK, self._on_char_hook)
+
+    def _on_char_hook(self, event):
+        """
+        Handle the global shortcuts of the dialog.
+
+        Returns True when the key was consumed, so it does not travel on
+        to the focused control.
+        """
+        key = event.GetKeyCode()
+        modifiers = event.GetModifiers()
+
+        alt = bool(modifiers & wx.ACCEL_ALT)
+        ctrl = bool(modifiers & wx.ACCEL_CTRL)
+
+        if key == wx.WXK_F5 and not (alt or ctrl):
+            self._on_refresh_shortcut(event)
+            return True
+
+        if ctrl and key in (ord("R"), ord("r")):
+            self._on_refresh_shortcut(event)
+            return True
+
+        if alt:
+            tab_by_key = {
+                ord("W"): 0,   # Workflows
+                ord("T"): 1,   # Templates
+                ord("L"): 2,   # Executions Log
+                ord("C"): 3,   # Credentials
+                ord("S"): 4,   # Local Server
+            }
+            if key in tab_by_key:
+                self.notebook.SetSelection(tab_by_key[key])
+                return True
+
+            if key in (ord("Y"), ord("y")):
+                self._on_speak_execution_error(event)
+                return True
+
+        return False
+
+    def _on_refresh_shortcut(self, event=None):
+        """F5 refreshes whichever tab is showing."""
+        page = self.notebook.GetCurrentPage()
+        if page is self.tab_executions:
+            self._refresh_executions()
+        elif page is self.tab_workflows:
+            self._refresh_workflows()
+        else:
+            speak("Refresh is available on the Workflows and Executions tabs.")
 
     def _init_ui(self):
         main_sizer = wx.BoxSizer(wx.VERTICAL)
@@ -517,6 +592,10 @@ class AccessibleN8nMainDialog:
         view_btn.Bind(wx.EVT_BUTTON, self._on_view_execution)
         btn_sizer.Add(view_btn, 0, wx.RIGHT, 8)
 
+        why_btn = wx.Button(panel, label="&Why did it fail? (Alt+Y)")
+        why_btn.Bind(wx.EVT_BUTTON, self._on_speak_execution_error)
+        btn_sizer.Add(why_btn, 0, wx.RIGHT, 8)
+
         del_btn = wx.Button(panel, label="&Delete Execution Record")
         del_btn.Bind(wx.EVT_BUTTON, self._on_delete_execution)
         btn_sizer.Add(del_btn, 0)
@@ -529,9 +608,12 @@ class AccessibleN8nMainDialog:
         status_sel = self.exec_filter_choice.GetStringSelection()
         status_filter = None if status_sel == "All" else status_sel
         try:
+            # includeData lets the list carry the failure reason, so a failed
+            # run says why it failed without opening it first.
             res = self.api.get_executions(status=status_filter)
             self.executions_data = res.get("data", [])
             self.exec_list.Clear()
+            errors = 0
             for ex in self.executions_data:
                 # n8n reports the outcome in the "status" field ("success",
                 # "error", "waiting", "running", "canceled"). The old logic
@@ -542,10 +624,14 @@ class AccessibleN8nMainDialog:
                 started = ex.get("startedAt", "N/A")
                 label = f"#{ex.get('id')} [{st}] - Started: {started} - Workflow: {wf_id}"
                 self.exec_list.Append(label, clientData=ex)
+                if st == "ERROR":
+                    errors += 1
 
             if self.exec_list.GetCount() > 0:
                 self.exec_list.SetSelection(0)
             speak(f"Loaded {len(self.executions_data)} execution record(s).")
+            if errors:
+                speak(f"{errors} of them failed. Select one and press V to hear the reason.")
         except Exception as e:
             speak(f"Error fetching executions: {str(e)}")
 
@@ -562,6 +648,31 @@ class AccessibleN8nMainDialog:
         except Exception as e:
             play_error_sound()
             speak(f"Failed to load execution details: {str(e)}")
+
+    def _on_speak_execution_error(self, event):
+        """
+        Read out why a failed execution failed, without opening the window.
+
+        This is the shortcut for someone who does not want to walk through
+        the dialog just to learn that "the Telegram token is invalid".
+        """
+        sel = self.exec_list.GetSelection()
+        if sel == wx.NOT_FOUND:
+            speak("Please select an execution from the list.")
+            return
+        ex_meta = self.exec_list.GetClientData(sel)
+        try:
+            full_ex = self.api.get_execution(ex_meta["id"], include_data=True)
+            failed = find_failed_nodes(full_ex)
+            if failed:
+                speak(describe_failure(full_ex))
+                for entry in failed:
+                    speak(f"Node {entry['node']}: {entry['message']}")
+            else:
+                summary = summarize_execution(full_ex)
+                speak(summary.get("headline", "No failure found in this execution."))
+        except Exception as e:
+            speak(f"Could not read the execution: {str(e)}")
 
     def _on_delete_execution(self, event):
         sel = self.exec_list.GetSelection()
@@ -707,13 +818,15 @@ class AccessibleN8nMainDialog:
         log_box = wx.StaticBox(panel, label="Local n8n Process Logs")
         log_sizer = wx.StaticBoxSizer(log_box, wx.VERTICAL)
 
+        # The controls of a StaticBox must be children of the box, not of
+        # the panel: wx refuses a window that belongs to two sizers.
         self.server_log_ctrl = wx.TextCtrl(
-            panel,
+            log_box,
             style=wx.TE_MULTILINE | wx.TE_READONLY | wx.TE_PROCESS_TAB
         )
         log_sizer.Add(self.server_log_ctrl, 1, wx.EXPAND | wx.BOTTOM, 6)
 
-        copy_log_btn = wx.Button(panel, label="&Copy Server Logs to Clipboard")
+        copy_log_btn = wx.Button(log_box, label="&Copy Server Logs to Clipboard")
         copy_log_btn.Bind(wx.EVT_BUTTON, self._on_copy_server_logs)
         log_sizer.Add(copy_log_btn, 0)
 

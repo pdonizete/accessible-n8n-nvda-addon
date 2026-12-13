@@ -35,6 +35,7 @@ Instead of struggling with n8n's visual 2D canvas, drag-and-drop wiring, and coo
    - Built-in connection tester and secure JSON export/import.
 5. **Execution Inspector & Live Log Viewer**:
    - Review past workflow execution runs with success/error status badges.
+   - **Read the reason a run failed in plain words**: press `Alt + Y` on a failed execution, or open it and hear the failing node, the message and the node it came from. The raw stack trace stays available behind *Copy Error Details*.
    - Step through executed nodes and inspect inputs, outputs, and stack traces with copy-to-clipboard buttons.
 6. **Local Server Controller**:
    - Check if n8n is running on `localhost:5678`.
@@ -54,7 +55,9 @@ Instead of struggling with n8n's visual 2D canvas, drag-and-drop wiring, and coo
 | `Alt + L` | Main Dialog | Switch to Executions Log tab |
 | `Alt + C` | Main Dialog | Switch to API & Credentials tab |
 | `Alt + S` | Main Dialog | Switch to Local Server tab |
+| `Alt + Y` | Main Dialog | Read out why the selected execution failed |
 | `F5` | Main Dialog | Refresh current list (Workflows or Executions) |
+| `Ctrl + R` | Main Dialog | Refresh current list (Workflows or Executions) |
 | `Alt + A` | Workflow Editor | Add new node |
 | `Alt + C` | Workflow Editor | Configure selected node parameters |
 | `Alt + W` | Workflow Editor | Wire / Connect nodes |

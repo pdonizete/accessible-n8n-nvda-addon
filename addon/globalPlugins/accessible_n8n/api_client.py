@@ -218,6 +218,10 @@ class N8nApiClient:
         # interval_type / interval_value keys. Normalising here means a
         # workflow built with the old keys starts firing on the intended
         # schedule instead of silently falling back to every hour.
+        #
+        # The same applies to the condition nodes: n8n 2.x reads the value
+        # of an `if` from conditions.conditions[0].rightValue, so a flat
+        # update would leave the old value in place.
         try:
             from parameter_builders import normalize_workflow_parameters
         except ImportError:
